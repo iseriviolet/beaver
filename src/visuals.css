@@ -1,0 +1,290 @@
+/* Interactive 2D/3D plots, charts, flowcharts, and range sliders ported from Moose. */
+
+input[type="range"] {
+  padding: 0;
+  height: 36px;
+  min-height: 0;
+  background: transparent;
+  cursor: pointer;
+  margin: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  accent-color: var(--knob);
+  border: none;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 5px;
+  background: linear-gradient(
+    to right,
+    var(--knob) var(--pct, 50%),
+    var(--line) var(--pct, 50%)
+  );
+  border-radius: 4px;
+}
+input[type="range"]::-moz-range-track {
+  height: 5px;
+  background: linear-gradient(
+    to right,
+    var(--knob) var(--pct, 50%),
+    var(--line) var(--pct, 50%)
+  );
+  border-radius: 4px;
+}
+input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 17px;
+  height: 17px;
+  background: var(--knob);
+  border-radius: 50%;
+  margin-top: -6px;
+  outline: 2px solid var(--surface);
+}
+input[type="range"]::-moz-range-thumb {
+  width: 17px;
+  height: 17px;
+  background: var(--knob);
+  border-radius: 50%;
+  border: 2px solid var(--surface);
+}
+
+.graph {
+  min-width: 0;
+  padding: 16px 18px 18px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 14px;
+}
+.paper .visual-card {
+  margin: 1.05em 0;
+  background: color-mix(in srgb, var(--background) 60%, var(--surface));
+}
+.reading .paper .visual-card {
+  background: var(--surface);
+}
+.visual-card-title {
+  margin: 6px 0 10px !important;
+  font-size: 20px;
+  line-height: 1.25;
+}
+.graph .caps svg {
+  width: 15px;
+  height: 15px;
+  color: var(--accent-text);
+}
+.visual-head {
+  gap: 8px;
+  min-height: 30px;
+}
+.visual-head .icon {
+  width: 32px;
+  height: 32px;
+}
+.visual-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 0;
+}
+.visual-body > * {
+  flex: 0 0 auto;
+}
+.visual-toolbar {
+  gap: 4px 10px;
+  min-height: 28px;
+}
+.visual-readout {
+  font-variant-numeric: tabular-nums;
+  font-size: 12.5px;
+}
+.visual-zoom {
+  gap: 2px;
+}
+.visual-zoom .icon {
+  width: 30px;
+  height: 30px;
+}
+.visual-zoom .icon svg {
+  width: 15px;
+  height: 15px;
+}
+.plot {
+  display: block;
+  background: var(--background);
+  width: 100%;
+  height: auto;
+  border-radius: 8px;
+  max-height: min(54dvh, 460px);
+}
+.plot text {
+  font: 500 15px var(--ui);
+  fill: var(--foreground);
+  stroke: var(--background);
+  stroke-width: 2px;
+  paint-order: stroke;
+}
+.plot path {
+  fill: none;
+  stroke-width: 1;
+  stroke: var(--border);
+}
+.plot .axis {
+  stroke: var(--line);
+}
+.interactive-plot {
+  cursor: crosshair;
+  touch-action: none;
+}
+.plot-3d {
+  cursor: grab;
+  touch-action: none;
+  border: 1px solid var(--border);
+}
+.plot-3d:active {
+  cursor: grabbing;
+}
+.plot-frame {
+  fill: none;
+  stroke: var(--border);
+  stroke-width: 1;
+}
+.plot .tick-label {
+  font: 500 11.5px var(--ui);
+  fill: var(--foreground-secondary);
+  stroke: var(--background);
+  stroke-width: 3px;
+  paint-order: stroke;
+}
+.plot .axis-name {
+  font: 600 12px var(--ui);
+  fill: var(--foreground);
+}
+.plot .plot-curve {
+  fill: none;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.plot .plot-point-filled {
+  fill: var(--accent-text);
+  stroke: var(--background);
+  stroke-width: 2;
+}
+.plot .plot-point-open {
+  fill: var(--background);
+  stroke: var(--accent-text);
+  stroke-width: 2.5;
+}
+.plot .point-label,
+.plot .asym-label {
+  font: 550 11.5px var(--ui);
+  fill: var(--foreground);
+  stroke: var(--background);
+  stroke-width: 3.5px;
+  paint-order: stroke;
+}
+.plot .asymptote line {
+  stroke: var(--clay-text);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+  opacity: 0.85;
+}
+.plot .crosshair line {
+  stroke: var(--line);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+.plot .crosshair-dot {
+  stroke: var(--background);
+  stroke-width: 2;
+}
+.chart-bar:hover,
+.chart-dot:hover {
+  opacity: 0.84;
+}
+.legend {
+  justify-content: center;
+  gap: 16px;
+  font: 500 13px var(--ui);
+  margin: 4px 0 0;
+}
+.legend-item {
+  font: 540 13px var(--ui);
+}
+.surface-ramp {
+  display: inline-block;
+  width: 56px;
+  height: 8px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    var(--moss-text),
+    var(--wheat-text),
+    var(--accent-text)
+  );
+}
+.visual-sliders {
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.visual-slider {
+  display: grid;
+  gap: 2px;
+  font: 500 13px var(--ui);
+}
+.visual-slider output {
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-text);
+}
+.visual-slider input[type="range"] {
+  height: 28px;
+}
+
+/* Pure SVG Mermaid flowchart */
+.mermaid-plot {
+  max-height: 400px;
+}
+.mermaid-node rect {
+  fill: var(--surface);
+  stroke: var(--moss-text);
+  stroke-width: 1.6;
+}
+.mermaid-node text {
+  font: 520 12.5px var(--ui);
+  fill: var(--foreground);
+  stroke: none;
+}
+.mermaid-edge {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1.8;
+}
+.mermaid-arrow {
+  fill: var(--line);
+  stroke: none;
+}
+.mermaid-edge-label rect {
+  fill: var(--background);
+  stroke: var(--border);
+  stroke-width: 1;
+}
+.mermaid-edge-label text {
+  font: 500 11px var(--ui);
+  fill: var(--foreground-secondary);
+  stroke: none;
+}
+
+dialog.visual-modal {
+  max-width: min(860px, calc(100vw - 28px));
+  width: 100%;
+  max-height: 92dvh;
+}
+dialog.visual-modal .plot {
+  max-height: 62dvh;
+}

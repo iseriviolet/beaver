@@ -37,10 +37,10 @@ export type OpenDocument = (
 const templates = [
   {
     name: "Recipe",
-    detail: "Ingredients and method",
+    detail: "Dishes, ingredients, steps and timer",
     icon: ChefHat,
     color: "primary",
-    text: "# Homemade tomato sauce\n\n## Ingredients\n- [ ] 4 ripe tomatoes\n- [ ] 2 cloves of garlic\n- [ ] Olive oil\n- [ ] Fresh basil\n\n## Method\n1. Chop the tomatoes and garlic.\n2. Soften garlic in olive oil.\n3. Add tomatoes and simmer until thick.\n4. Finish with fresh basil.",
+    text: '# homemade tomato sauce\n\n## setup & dishes\n- [ ] 1 cutting board and sharp knife\n- [ ] 1 small bowl for chopped garlic\n- [ ] 1 medium bowl for chopped tomatoes\n- [ ] 1 medium saucepan with a wooden spoon\n\n## ingredients\n- [ ] 4 ripe tomatoes, washed\n- [ ] 2 cloves of garlic, peeled\n- [ ] 2 tbsp olive oil\n- [ ] 1 small handful fresh basil leaves\n- [ ] pinch of salt\n\n## steps\n- [ ] chop the garlic finely and place it in the small bowl.\n- [ ] dice the tomatoes into small chunks and place them in the medium bowl.\n- [ ] put the saucepan on medium-low heat and pour in the olive oil.\n- [ ] add the garlic from the small bowl and stir gently for 1 minute until fragrant, without browning.\n- [ ] pour in the tomatoes with their juices, add a pinch of salt, and stir.\n- [ ] lower the heat to a gentle simmer and cook uncovered until thick.\n\n```timer\n{"label":"simmer tomato sauce","seconds":900}\n```\n\n- [ ] turn off the heat, tear in the fresh basil leaves, stir once, and taste for salt.',
   },
   {
     name: "Checklist",

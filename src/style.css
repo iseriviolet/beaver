@@ -135,6 +135,22 @@
   height: 17px;
   width: 17px;
 }
+
+/* Mobile segmented pane switcher (hidden on desktop split view) */
+.pane-switch {
+  display: none;
+}
+.pane-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--accent-text);
+  flex-shrink: 0;
+}
+.draft-jump {
+  display: none;
+}
+
 .workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
@@ -147,7 +163,7 @@
 }
 .reading {
   max-width: 790px;
-  margin: 34px auto;
+  margin: 30px auto;
 }
 .workspace .paper,
 .workspace .conversation,
@@ -167,6 +183,8 @@
   background: var(--surface);
   padding: clamp(18px, 2vw, 32px);
   overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
 }
 .paper {
   font: 400 18px/1.65 var(--body);
@@ -188,7 +206,7 @@
   margin: 0 0 0.9em;
 }
 .paper li {
-  margin: 0.3em 0;
+  margin: 0.35em 0;
 }
 .paper blockquote {
   margin: 1em 0;
@@ -198,29 +216,130 @@
 }
 .paper pre {
   white-space: pre-wrap;
-  font-size: 0.9em;
+  font-size: 0.88em;
+  padding: 13px 15px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.workspace .paper pre {
+  background: var(--background);
+}
+.paper code {
+  font-size: 0.88em;
 }
 .paper :is(ul, ol) {
   padding-left: 1.4em;
 }
 .paper ul.contains-task-list {
   padding: 0;
+  display: grid;
+  gap: 5px;
 }
+
+/* Custom themed checkboxes across documents and settings */
+input[type="checkbox"].beaver-check,
+.confirm-save input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  display: inline-grid;
+  place-content: center;
+  width: 21px;
+  height: 21px;
+  min-width: 21px;
+  min-height: 21px;
+  margin: 0;
+  padding: 0;
+  flex-shrink: 0;
+  border-radius: 6px;
+  border: 1.5px solid var(--line);
+  background: var(--background);
+  cursor: pointer;
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    box-shadow 0.16s ease,
+    transform 0.12s ease;
+}
+input[type="checkbox"].beaver-check::after,
+.confirm-save input[type="checkbox"]::after {
+  content: "";
+  width: 5px;
+  height: 10px;
+  border: solid var(--primary-foreground);
+  border-width: 0 2.2px 2.2px 0;
+  transform: translateY(-1px) rotate(42deg) scale(0);
+  transition: transform 0.15s cubic-bezier(0.22, 1, 0.36, 1);
+}
+input[type="checkbox"].beaver-check:hover:not(:disabled),
+.confirm-save input[type="checkbox"]:hover:not(:disabled) {
+  border-color: var(--accent-text);
+  background: color-mix(in srgb, var(--primary) 12%, var(--background));
+}
+input[type="checkbox"].beaver-check:checked,
+.confirm-save input[type="checkbox"]:checked {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+input[type="checkbox"].beaver-check:checked::after,
+.confirm-save input[type="checkbox"]:checked::after {
+  transform: translateY(-1px) rotate(42deg) scale(1);
+}
+input[type="checkbox"].beaver-check:active:not(:disabled),
+.confirm-save input[type="checkbox"]:active:not(:disabled) {
+  transform: scale(0.92);
+}
+input[type="checkbox"].beaver-check:disabled,
+.confirm-save input[type="checkbox"]:disabled {
+  cursor: default;
+  opacity: 0.58;
+}
+input[type="checkbox"].beaver-check:focus-visible,
+.confirm-save input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+
 .paper .task-list-item {
   list-style: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 10px;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
 }
-.paper .task-list-item > input[type="checkbox"] {
-  min-height: 0;
-  width: 18px;
-  height: 18px;
-  vertical-align: -3px;
-  margin: 0 7px 0 0;
-  accent-color: var(--primary);
+.paper .task-list-item:hover {
+  background: color-mix(in srgb, var(--surface-hover) 55%, transparent);
 }
-.paper .task-list-item:has(> input:checked) {
+.paper .task-list-item > input.beaver-check {
+  margin-top: 4px;
+}
+.paper .task-copy {
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+  line-height: 1.55;
+}
+.paper .task-list-item:has(> input:disabled) .task-copy {
+  cursor: default;
+}
+.paper .task-copy > p {
+  margin: 0;
+}
+.paper .task-list-item.is-checked .task-copy {
   color: var(--foreground-muted);
   text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--foreground-muted) 75%, transparent);
 }
+.paper .reset-progress {
+  margin-top: 10px;
+}
+
 .paper table {
   display: block;
   overflow: auto;
@@ -231,7 +350,7 @@
   padding: 6px 10px;
 }
 .conversation {
-  gap: 14px;
+  gap: 12px;
 }
 .conversation .welcome {
   max-width: 410px;
@@ -240,50 +359,221 @@
 .welcome p {
   color: var(--foreground-secondary);
 }
-.bubble,
-.reply p {
+.bubble {
   white-space: pre-wrap;
 }
-.reply p {
-  margin: 8px 0 24px;
+.reply {
+  margin-bottom: 18px;
+}
+.reply-body {
+  margin-top: 8px;
+  font: 400 17px/1.6 var(--body);
+}
+.reply-body p {
+  margin: 0 0 10px;
+  white-space: pre-wrap;
+}
+.reply-body p:last-child {
+  margin-bottom: 0;
 }
 .question textarea {
-  max-height: 26vh;
+  max-height: 24vh;
 }
 .question .primary {
-  min-height: 37px;
+  min-height: 38px;
 }
 .question .row {
-  gap: 5px;
+  gap: 6px;
 }
+.mic-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--foreground-secondary);
+  font: 550 13.5px var(--ui);
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+.mic-pill:hover:not(:disabled) {
+  border-color: var(--line);
+  color: var(--foreground);
+  background: var(--surface-hover);
+}
+.mic-pill.is-recording {
+  border-color: var(--clay-text);
+  color: var(--clay-text);
+  background: color-mix(in srgb, var(--clay-text) 12%, var(--background));
+}
+.mic-pill svg {
+  width: 16px;
+  height: 16px;
+}
+.composer-status {
+  margin-right: auto;
+  padding-left: 4px;
+}
+.composer-note {
+  font-size: 12px;
+  color: var(--foreground-muted);
+}
+
+/* Timer permission card inside Settings */
+.perm-card {
+  display: grid;
+  gap: 12px;
+  margin-top: 10px;
+  padding: 13px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.perm-row {
+  gap: 12px;
+}
+.perm-row > span {
+  display: grid;
+  gap: 2px;
+}
+.perm-row strong {
+  font: 600 14px/1.25 var(--ui);
+}
+.perm-row .secondary {
+  min-height: 36px;
+  padding: 0 12px;
+  flex-shrink: 0;
+}
+
 @media (max-width: 920px) {
+  .pane-switch {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    padding: 4px;
+    margin-top: 12px;
+    border-radius: 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+  }
+  .pane-switch button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 40px;
+    padding: 0 10px;
+    border-radius: 9px;
+    font: 560 14px var(--ui);
+    color: var(--foreground-secondary);
+    transition:
+      background-color 0.16s ease,
+      color 0.16s ease;
+  }
+  .pane-switch button svg {
+    width: 16px;
+    height: 16px;
+  }
+  .pane-switch button[aria-pressed="true"] {
+    background: var(--primary-muted);
+    color: var(--accent-text);
+    font-weight: 640;
+  }
+  .draft-jump {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    margin-top: 10px;
+    padding: 7px 12px;
+    min-height: 36px;
+    border-radius: 999px;
+    border: 1px solid var(--green-rule);
+    background: var(--green-wash);
+    color: var(--moss-text);
+    font: 560 13px var(--ui);
+  }
+  .draft-jump svg {
+    width: 15px;
+    height: 15px;
+  }
   .workspace {
     grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    margin-top: 12px;
+  }
+  .workspace[data-pane="primary"] .paper {
+    display: none;
+  }
+  .workspace[data-pane="preview"] :is(.conversation, .editor) {
+    display: none;
   }
   .workspace .paper {
     height: auto;
-    min-height: 160px;
+    min-height: 220px;
+    padding: 18px 16px;
   }
   .workspace .conversation {
-    height: auto;
-    min-height: 0;
+    height: calc(100dvh - 300px);
+    min-height: 360px;
+    gap: 10px;
   }
   .workspace .feed {
-    flex: none;
-    max-height: 45dvh;
+    flex: 1;
+    max-height: none;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
   }
   .welcome {
-    padding: 12px;
+    padding: 16px 8px;
   }
   .editor {
-    height: 42dvh;
-    min-height: 240px;
+    height: calc(100dvh - 300px);
+    min-height: 300px;
+    padding: 16px;
   }
   .books.single {
     grid-template-columns: repeat(auto-fit, minmax(min(218px, 100%), 1fr));
   }
 }
+
 @media (max-width: 700px) {
+  .page-document .page-heading {
+    display: none;
+  }
+  .page-document .workspace-head {
+    margin: 10px 0 8px;
+  }
+  .page-document .doc-mode-bar {
+    padding-bottom: 8px;
+  }
+  .page-document .tabs {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .page-document .tabs button {
+    width: 100%;
+  }
+  .workspace .conversation {
+    height: calc(100dvh - 285px - var(--foot, 68px));
+    min-height: 320px;
+  }
+  .editor {
+    height: calc(100dvh - 285px - var(--foot, 68px));
+    min-height: 280px;
+  }
+  .reading {
+    margin: 18px auto 24px;
+  }
+  .composer-note {
+    display: none;
+  }
   .home-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -298,6 +588,9 @@
   }
   .paper {
     font-size: 17px;
+  }
+  .paper .task-list-item {
+    padding: 7px 6px;
   }
   .document-row .cover {
     width: 46px;
@@ -316,16 +609,20 @@
   }
   .workspace-head .primary,
   .workspace-head .secondary {
-    min-height: 39px;
+    min-height: 38px;
     padding: 0 12px;
   }
   .tabs button {
     gap: 5px;
   }
+  .question {
+    padding: 8px 10px;
+  }
   .question .primary {
-    padding-inline: 10px;
+    padding-inline: 12px;
   }
 }
+
 @media (max-width: 480px) {
   .capture .capture-copy {
     min-height: 216px;
@@ -360,10 +657,11 @@
     gap: 6px;
   }
   .welcome {
-    padding: 5px 0;
+    padding: 8px 0;
     gap: 9px;
   }
 }
+
 @media (max-width: 370px) {
   .record-actions button svg {
     display: none;

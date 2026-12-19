@@ -1,10 +1,15 @@
 import { DrivePanel, type DriveProps } from "./DrivePanel";
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Check, KeyRound, LockKeyhole } from "lucide-react";
+import { Bell, Check, KeyRound, LockKeyhole, RefreshCw } from "lucide-react";
 import { Sheet } from "./Sheet";
 import { THEMES } from "./themes";
 import type { ThemeMode } from "./contract";
+import {
+  openAndroidExactAlarmSettings,
+  requestAndroidNotificationPermission,
+} from "./androidBridge";
+import { useTimers } from "./TimerWidgets";
 
 const providers = {
   openrouter: {
@@ -293,6 +298,118 @@ function DeviceKeys({
   );
 }
 
+function TimerPermissionsSection() {
+  const { permissions, refreshPermissions } = useTimers();
+  const [webPerm, setWebPerm] = useState<string>(() =>
+    typeof Notification !== "undefined" ? Notification.permission : "unsupported",
+  );
+
+  useEffect(() => {
+    refreshPermissions();
+  }, [refreshPermissions]);
+
+  if (permissions.isAndroid) {
+    return (
+      <>
+        <h3 className="row">
+          <Bell />
+          Background timers
+        </h3>
+        <p className="fine">
+          Allow notifications and exact alarms so recipe timers keep counting
+          down on your lock screen and alert you even when Beaver is minimized.
+        </p>
+        <div className="perm-card">
+          <div className="perm-row row between">
+            <span>
+              <strong>Notifications</strong>
+              <span className="fine">
+                {permissions.notifications
+                  ? "Allowed · lock-screen countdown and completion alert"
+                  : "Needed to show running timers and finish alerts"}
+              </span>
+            </span>
+            {permissions.notifications ? (
+              <span className="fine green row">
+                <Check /> Ready
+              </span>
+            ) : (
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => {
+                  requestAndroidNotificationPermission();
+                  setTimeout(refreshPermissions, 600);
+                }}
+              >
+                Allow
+              </button>
+            )}
+          </div>
+          <div className="perm-row row between">
+            <span>
+              <strong>Exact alarms</strong>
+              <span className="fine">
+                {permissions.exactAlarms
+                  ? "Allowed · fires on time even in battery saver"
+                  : "Optional · prevents Android Doze delays"}
+              </span>
+            </span>
+            {permissions.exactAlarms ? (
+              <span className="fine green row">
+                <Check /> Ready
+              </span>
+            ) : (
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => openAndroidExactAlarmSettings()}
+              >
+                Open settings
+              </button>
+            )}
+          </div>
+          <button
+            type="button"
+            className="text-link"
+            onClick={refreshPermissions}
+          >
+            <RefreshCw />
+            Refresh permission status
+          </button>
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <h3 className="row">
+        <Bell />
+        Background timers
+      </h3>
+      <p className="fine">
+        Active timers continue running in the background when Beaver is
+        minimized, play a chime, and highlight the taskbar when finished.
+      </p>
+      {webPerm === "default" && (
+        <button
+          type="button"
+          className="text-link"
+          onClick={() => {
+            void Notification.requestPermission()
+              .then((res) => setWebPerm(res))
+              .catch(() => {});
+          }}
+        >
+          <Bell />
+          Enable desktop notifications
+        </button>
+      )}
+    </>
+  );
+}
+
 export function Settings({
   theme,
   setTheme,
@@ -382,6 +499,7 @@ export function Settings({
             Manage device keys
           </button>
           <ModelSettings model={model} setModel={setModel} />
+          <TimerPermissionsSection />
         </>
       ) : tab === "keys" ? (
         <DeviceKeys busy={busy} setBusy={setBusy} />

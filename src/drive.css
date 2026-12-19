@@ -98,11 +98,11 @@
   font: 520 13.5px/1.45 var(--ui);
 }
 .confirm-save input[type="checkbox"] {
-  width: 18px;
-  height: 18px;
-  min-height: 18px;
+  width: 20px;
+  height: 20px;
+  min-width: 20px;
+  min-height: 20px;
   flex-shrink: 0;
-  accent-color: var(--primary);
   margin: 0;
   padding: 0;
 }

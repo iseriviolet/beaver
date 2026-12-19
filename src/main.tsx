@@ -1,12 +1,12 @@
 import { useState, useLayoutEffect, useRef, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
-import Markdown from "react-markdown";
-import gfm from "remark-gfm";
 import {
   ArrowLeft,
+  ArrowRight,
   ArrowUp,
   BookOpen,
+  FileText,
   HardDrive,
   MessageCircle,
   Mic,
@@ -29,16 +29,26 @@ import {
 } from "./Library";
 import { Sheet, IconButton } from "./Sheet";
 import { Settings, defaultModel } from "./Settings";
+import { DocumentPaper } from "./DocumentPaper";
+import { ActiveTimerDock, TimerProvider } from "./TimerWidgets";
 import type { ThemeMode } from "./contract";
-import { formatNotes, splitReply, title, taskId } from "./model";
+import { formatNotes, splitReply, title } from "./model";
 import "@fontsource-variable/dm-sans/standard.css";
 import "@fontsource-variable/source-serif-4/standard.css";
 import "./base.css";
 import "./responsive.css";
 import "./themes.css";
+import "./visuals.css";
+import "./timers.css";
 import "./style.css";
-type Turn = { role: "user" | "assistant"; content: string };
+
+type Turn = {
+  role: "user" | "assistant";
+  content: string;
+  updatedDraft?: boolean;
+};
 type Modal = "search" | "preferences" | "keys" | "backups" | null;
+type MobilePane = "primary" | "preview";
 
 function rememberOrder(docs: Doc[]) {
   try {
@@ -74,6 +84,8 @@ function App() {
   const [compact, collapse] = useState(localStorage.compact === "true");
   const [page, go] = useState<Page>("home");
   const [mode, view] = useState<Mode>("read");
+  const [pane, setPane] = useState<MobilePane>("primary");
+  const [draftUpdated, setDraftUpdated] = useState(false);
   const [modal, show] = useState<Modal>(null);
   const [pending, ask] = useState<(() => void) | null>(null);
   const file = useRef<HTMLInputElement>(null);
@@ -109,7 +121,7 @@ function App() {
   }, []);
   useEffect(() => {
     if (feed.current) feed.current.scrollTop = feed.current.scrollHeight;
-  }, [turns, mode]);
+  }, [turns, mode, pane]);
   useEffect(() => {
     function handle(e: KeyboardEvent) {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
@@ -125,6 +137,11 @@ function App() {
     window.addEventListener("keydown", handle);
     return () => window.removeEventListener("keydown", handle);
   });
+  function switchMode(next: Mode) {
+    view(next);
+    setPane("primary");
+    setDraftUpdated(false);
+  }
   function navigate(action: () => void) {
     if (locked) return;
     show(null);
@@ -140,7 +157,7 @@ function App() {
   const open: OpenDocument = (item, tab, content = item.md, notes = false) => {
     if (page === "document" && item.id && item.id === doc.id) {
       show(null);
-      view(tab);
+      switchMode(tab);
       return;
     }
     navigate(() => {
@@ -149,7 +166,7 @@ function App() {
       pasting(notes);
       select(item);
       edit(content);
-      view(tab);
+      switchMode(tab);
       go("document");
       chat([]);
       type("");
@@ -164,12 +181,15 @@ function App() {
       type("");
       remember(null);
       pasting(false);
+      setPane("primary");
+      setDraftUpdated(false);
       go(next);
     });
   }
   const home = () => leave("home");
   const library = () => leave("library");
-  const talk = () => (page === "document" ? view("talk") : open(blank, "talk"));
+  const talk = () =>
+    page === "document" ? switchMode("talk") : open(blank, "talk");
   const close = () => show(null);
   const nav = {
     locked,
@@ -195,7 +215,7 @@ function App() {
       const saved = { id, md, progress: id === doc.id ? doc.progress : {} };
       setDocs(rememberOrder([saved, ...docs.filter((d) => d.id !== id)]));
       select(saved);
-      view("read");
+      switchMode("read");
       remember(null);
     });
   }
@@ -208,25 +228,36 @@ function App() {
     });
   }
   function send() {
+    const wasPaste = paste;
     void run("Drafting…", async () => {
       const result = splitReply(
         await invoke<string>("draft", {
           model,
           md,
-          history: turns.slice(-12),
-          instruction: paste ? formatNotes(input) : input,
+          history: turns.slice(-12).map(({ role, content }) => ({ role, content })),
+          instruction: wasPaste ? formatNotes(input) : input,
         }),
       );
       pasting(false);
       chat([
         ...turns,
         { role: "user", content: input },
-        { role: "assistant", content: result.reply },
+        {
+          role: "assistant",
+          content: result.reply,
+          updatedDraft: !!result.document,
+        },
       ]);
       type("");
       if (result.document) {
         remember(md);
         edit(result.document);
+        if (wasPaste) {
+          setPane("preview");
+          setDraftUpdated(false);
+        } else {
+          setDraftUpdated(true);
+        }
       }
     });
   }
@@ -239,14 +270,14 @@ function App() {
       if (!window.MediaRecorder || !navigator.mediaDevices)
         throw Error("Microphone unavailable in this webview.");
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const close = () => stream.getTracks().forEach((t) => t.stop());
+      const stopTracks = () => stream.getTracks().forEach((t) => t.stop());
       try {
         const r = new MediaRecorder(stream),
           chunks: Blob[] = [];
         recorder.current = r;
         r.ondataavailable = (e) => chunks.push(e.data);
         r.onstop = () => {
-          close();
+          stopTracks();
           record(false);
           void run("Transcribing…", async () => {
             const audio = Array.from(
@@ -265,7 +296,7 @@ function App() {
           if (r.state === "recording") r.stop();
         }, 60000);
       } catch (e) {
-        close();
+        stopTracks();
         throw e;
       }
     });
@@ -281,6 +312,10 @@ function App() {
           : doc.id
             ? "Document"
             : "New document";
+  const openPreview = () => {
+    setPane("preview");
+    setDraftUpdated(false);
+  };
   return (
     <>
       <div className={compact ? "app compact" : "app"}>
@@ -297,7 +332,7 @@ function App() {
           talk={talk}
         />
         <main>
-          <div className="page">
+          <div className={"page" + (page === "document" ? " page-document" : "")}>
             <header>
               <MobileHeader {...nav} />
               <div className="page-heading row between">
@@ -412,7 +447,7 @@ function App() {
                     </button>
                   </div>
                 </div>
-                <div className="section-head row between">
+                <div className="section-head row between doc-mode-bar">
                   <div
                     className="tabs row"
                     role="group"
@@ -420,7 +455,7 @@ function App() {
                   >
                     <button
                       aria-pressed={mode === "read"}
-                      onClick={() => view("read")}
+                      onClick={() => switchMode("read")}
                       disabled={locked}
                     >
                       <BookOpen />
@@ -428,7 +463,7 @@ function App() {
                     </button>
                     <button
                       aria-pressed={mode === "edit"}
-                      onClick={() => view("edit")}
+                      onClick={() => switchMode("edit")}
                       disabled={locked}
                     >
                       <PenLine />
@@ -436,7 +471,7 @@ function App() {
                     </button>
                     <button
                       aria-pressed={mode === "talk"}
-                      onClick={() => view("talk")}
+                      onClick={() => switchMode("talk")}
                       disabled={locked}
                     >
                       <MessageCircle />
@@ -444,13 +479,43 @@ function App() {
                     </button>
                   </div>
                 </div>
-                <div className={mode === "read" ? "reading" : "workspace"}>
+                {mode !== "read" && (
+                  <div
+                    className="pane-switch"
+                    role="group"
+                    aria-label="Workspace view"
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={pane === "primary"}
+                      onClick={() => setPane("primary")}
+                    >
+                      {mode === "talk" ? <MessageCircle /> : <PenLine />}
+                      {mode === "talk" ? "Chat" : "Markdown"}
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={pane === "preview"}
+                      onClick={openPreview}
+                    >
+                      <FileText />
+                      Preview
+                      {draftUpdated && (
+                        <span className="pane-dot" aria-label="Draft updated" />
+                      )}
+                    </button>
+                  </div>
+                )}
+                <div
+                  className={mode === "read" ? "reading" : "workspace"}
+                  data-pane={pane}
+                >
                   {mode === "edit" && (
                     <textarea
                       disabled={locked}
                       className="editor"
                       aria-label="Markdown"
-                      placeholder="# Title"
+                      placeholder="# title"
                       value={md}
                       onChange={(e) => edit(e.target.value)}
                     />
@@ -488,7 +553,24 @@ function App() {
                                 <Mark />
                                 beaver
                               </div>
-                              <p>{t.content}</p>
+                              <div className="reply-body">
+                                <DocumentPaper
+                                  md={t.content}
+                                  docId={`reply-${i}`}
+                                  theme={theme}
+                                />
+                              </div>
+                              {t.updatedDraft && (
+                                <button
+                                  type="button"
+                                  className="draft-jump"
+                                  onClick={openPreview}
+                                >
+                                  <FileText />
+                                  View updated draft
+                                  <ArrowRight />
+                                </button>
+                              )}
                             </div>
                           ),
                         )}
@@ -496,18 +578,30 @@ function App() {
                       <div className="question">
                         <textarea
                           aria-label="Message"
-                          rows={paste ? 6 : 3}
+                          rows={paste ? 5 : 2}
                           disabled={locked}
                           placeholder={
                             paste ? "Paste your notes here…" : "Ask Beaver…"
                           }
                           value={input}
                           onChange={(e) => type(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (
+                              (e.ctrlKey || e.metaKey) &&
+                              e.key === "Enter" &&
+                              !locked &&
+                              input.trim() &&
+                              model.trim()
+                            ) {
+                              e.preventDefault();
+                              send();
+                            }
+                          }}
                         />
                         <div className="row between wrap">
                           <button
                             className={
-                              "text-link" + (recording ? " error" : "")
+                              "mic-pill" + (recording ? " is-recording" : "")
                             }
                             disabled={!!busy}
                             onClick={mic}
@@ -524,7 +618,7 @@ function App() {
                               </>
                             )}
                           </button>
-                          <span role="status" className="fine">
+                          <span role="status" className="fine composer-status">
                             {busy}
                           </span>
                           <button
@@ -537,10 +631,9 @@ function App() {
                           </button>
                         </div>
                       </div>
-                      <p className="fine">
-                        Stop sends up to 60 seconds of audio to Deepgram. Review
-                        the text before sending it with your draft to
-                        OpenRouter.
+                      <p className="fine composer-note">
+                        Voice uses Deepgram (up to 60s). Send shares your draft
+                        with OpenRouter.
                       </p>
                     </section>
                   )}
@@ -550,48 +643,21 @@ function App() {
                         Your document preview will appear here.
                       </p>
                     )}
-                    <Markdown
-                      remarkPlugins={[gfm]}
-                      skipHtml
-                      components={{
-                        a: ({ children }) => <span>{children}</span>,
-                        img: ({ alt }) => <em>{alt}</em>,
-                        li: ({ node, children, ...props }) => {
-                          const line = node?.position?.start.line;
-                          if (
-                            !line ||
-                            !props.className?.includes("task-list-item")
-                          )
-                            return <li {...props}>{children}</li>;
-                          const id = taskId(md, line),
-                            checked =
-                              doc.progress[id] ??
-                              /\[x\]/i.test(md.split("\n")[line - 1]);
-                          return (
-                            <li {...props}>
-                              <input
-                                type="checkbox"
-                                aria-label={"Task at line " + line}
-                                disabled={locked || dirty || !doc.id}
-                                checked={checked}
-                                onChange={() =>
-                                  check({ ...doc.progress, [id]: !checked })
-                                }
-                              />
-                              {children}
-                            </li>
-                          );
-                        },
-                        input: () => null,
-                      }}
-                    >
-                      {md}
-                    </Markdown>
+                    <DocumentPaper
+                      md={md}
+                      docId={doc.id}
+                      theme={theme}
+                      progress={doc.progress}
+                      interactiveTasks={!locked && !dirty && !!doc.id}
+                      onToggleTask={(id, nextChecked) =>
+                        check({ ...doc.progress, [id]: nextChecked })
+                      }
+                    />
                     {doc.id &&
                       !dirty &&
                       Object.keys(doc.progress).length > 0 && (
                         <button
-                          className="text-link"
+                          className="text-link reset-progress"
                           disabled={locked}
                           onClick={() => check({})}
                         >
@@ -605,6 +671,7 @@ function App() {
           </div>
         </main>
       </div>
+      <ActiveTimerDock onOpenSettings={() => show("preferences")} />
       {modal === "search" && (
         <SearchSheet docs={docs} open={open} close={close} />
       )}
@@ -650,4 +717,8 @@ function App() {
     </>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(
+  <TimerProvider>
+    <App />
+  </TimerProvider>,
+);
