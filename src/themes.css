@@ -1,0 +1,444 @@
+/* Additional woodland palettes (preserve original dark/light in moose.css) */
+
+:root[data-theme='nord'] {
+  color-scheme: dark;
+  --background: #2e3440;
+  --sidebar: #272c36;
+  --surface: #353c4a;
+  --surface-hover: #3b4252;
+  --border: #4c566a;
+  --foreground: #eceff4;
+  --foreground-secondary: #c2cad8;
+  --foreground-muted: #9aa5b8;
+  --primary: #88c0d0;
+  --primary-foreground: #242933;
+  --primary-hover: #9bcad8;
+  --primary-muted: #354754;
+  --success: #a3be8c;
+  --info: #81a1c1;
+  --warning: #ebcb8b;
+  --error: #bf616a;
+  --secondary: #b48ead;
+  --selection: #434c5e;
+  --ring: #88c0d0;
+  --accent-text: #88c0d0;
+  --moss-text: #a3be8c;
+  --sage-text: #8fbcbb;
+  --wheat-text: #ebcb8b;
+  --heather-text: #c9a7c3;
+  --clay-text: #d78a91;
+  --line: #7a869c;
+  --green-wash: #303a39;
+  --green-rule: #4c5e56;
+  --shadow: #1b1f2799;
+  --knob: #88c0d0;
+}
+
+:root[data-theme='gruvbox'] {
+  color-scheme: dark;
+  --background: #282828;
+  --sidebar: #242424;
+  --surface: #32302f;
+  --surface-hover: #3b3735;
+  --border: #4d4743;
+  --foreground: #e0d4ba;
+  --foreground-secondary: #beb199;
+  --foreground-muted: #a19483;
+  --primary: #cc8b65;
+  --primary-foreground: #242120;
+  --primary-hover: #d69b77;
+  --primary-muted: #40342d;
+  --success: #9dab70;
+  --info: #83a484;
+  --warning: #c9a366;
+  --error: #ce7670;
+  --secondary: #be899a;
+  --selection: #433e36;
+  --ring: #cc8b65;
+  --accent-text: #cc8b65;
+  --moss-text: #9dab70;
+  --sage-text: #83a484;
+  --wheat-text: #c9a366;
+  --heather-text: #be899a;
+  --clay-text: #ce7670;
+  --line: #7a6f65;
+  --green-wash: #33362e;
+  --green-rule: #515644;
+  --shadow: #141312a0;
+  --knob: #cc8b65;
+}
+
+:root[data-theme='everforest'] {
+  color-scheme: dark;
+  --background: #2d353b;
+  --sidebar: #272e33;
+  --surface: #343f44;
+  --surface-hover: #3d484d;
+  --border: #4f585e;
+  --foreground: #d3c6aa;
+  --foreground-secondary: #b5bca8;
+  --foreground-muted: #9aa79c;
+  --primary: #a7c080;
+  --primary-foreground: #232a2e;
+  --primary-hover: #b8ce94;
+  --primary-muted: #3c4838;
+  --success: #a7c080;
+  --info: #83c092;
+  --warning: #dbbc7f;
+  --error: #e67e80;
+  --secondary: #d699b6;
+  --selection: #434f44;
+  --ring: #a7c080;
+  --accent-text: #a7c080;
+  --moss-text: #a7c080;
+  --sage-text: #83c092;
+  --wheat-text: #dbbc7f;
+  --heather-text: #d699b6;
+  --clay-text: #e69875;
+  --line: #7a8478;
+  --green-wash: #344038;
+  --green-rule: #4e5e4e;
+  --shadow: #171d219e;
+  --knob: #a7c080;
+}
+
+:root[data-theme='mist'] {
+  color-scheme: light;
+  --background: #eef2f3;
+  --sidebar: #e5ecef;
+  --surface: #f7f9fa;
+  --surface-hover: #e3eaec;
+  --border: #cad4d8;
+  --foreground: #253038;
+  --foreground-secondary: #475660;
+  --foreground-muted: #556671;
+  --primary: #2d6a6a;
+  --primary-foreground: #f7f9fa;
+  --primary-hover: #245757;
+  --primary-muted: #d7e6e5;
+  --success: #3f6b4e;
+  --info: #2d6a6a;
+  --warning: #9a6d28;
+  --error: #a84a48;
+  --secondary: #6e5078;
+  --selection: #d2e3df;
+  --ring: #2d6a6a;
+  --accent-text: #225454;
+  --moss-text: #2f573c;
+  --sage-text: #265c5c;
+  --wheat-text: #7d561c;
+  --heather-text: #5d4266;
+  --clay-text: #943d3b;
+  --line: #768890;
+  --green-wash: #e1ebe6;
+  --green-rule: #b8ccc2;
+  --shadow: #1e2a3038;
+  --knob: #2d6a6a;
+}
+
+:root[data-theme='mist'] :is(.primary, .play):not(:disabled) {
+  box-shadow: inset 0 0 0 1px var(--ring);
+}
+:root[data-theme='mist'] .date-head[aria-current='date'] strong {
+  box-shadow: inset 0 0 0 1px var(--ring);
+}
+:root[data-theme='mist'] dialog::backdrop,
+:root[data-theme='light'] dialog::backdrop {
+  background: #1d242466;
+}
+
+/* Smooth palette transition when switching themes */
+html.theme-switching,
+html.theme-switching body,
+html.theme-switching .sidebar,
+html.theme-switching .surface,
+html.theme-switching .capture,
+html.theme-switching .graph,
+html.theme-switching .book,
+html.theme-switching .player,
+html.theme-switching dialog,
+html.theme-switching button,
+html.theme-switching input,
+html.theme-switching select,
+html.theme-switching textarea {
+  transition:
+    background-color 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    color 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Theme picker grid (Settings -> Preferences) */
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+}
+.theme-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  padding: 12px 13px;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--foreground);
+  text-align: left;
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    box-shadow 0.16s ease,
+    transform 0.12s ease;
+}
+.theme-card:hover {
+  background: var(--surface-hover);
+  border-color: var(--line);
+}
+.theme-card[aria-pressed='true'] {
+  background: var(--primary-muted);
+  border-color: var(--accent-text);
+  box-shadow: inset 0 0 0 1px var(--accent-text);
+}
+.theme-card-copy {
+  width: 100%;
+  display: grid;
+  gap: 3px;
+}
+.theme-card-copy .accent {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+.theme-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 8px;
+}
+.theme-card strong {
+  font: 620 14px/1.25 var(--ui);
+  color: var(--foreground);
+}
+.theme-card .fine {
+  font-size: 12px;
+  line-height: 1.35;
+  margin: 0;
+}
+.theme-card-check {
+  color: var(--accent-text);
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+.theme-swatches {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.theme-swatches i,
+.theme-swatches span {
+  display: block;
+  width: 15px;
+  height: 15px;
+  border-radius: 999px;
+  border: 1px solid #00000028;
+  box-shadow: inset 0 0 0 1px #ffffff1f;
+  flex-shrink: 0;
+}
+/* Compact API key provider status pills (Settings -> API keys) */
+.provider-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 10px 0 16px;
+}
+.provider-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--foreground-secondary);
+  font: 540 12.5px/1.2 var(--ui);
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease;
+}
+.provider-pill:hover {
+  border-color: var(--line);
+  color: var(--foreground);
+}
+.provider-pill.configured {
+  background: var(--green-wash);
+  border-color: var(--green-rule);
+  color: var(--moss-text);
+}
+.provider-pill[aria-pressed='true'],
+.provider-pill.active {
+  border-color: var(--accent-text);
+  box-shadow: 0 0 0 1px var(--accent-text);
+}
+.provider-pill svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* Sidebar footnote trigger for shortcuts */
+.sidebar-foot-actions {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+  display: grid;
+  gap: 4px;
+}
+@media (max-width: 640px) {
+  .theme-grid {
+    grid-template-columns: 1fr;
+  }
+}
+/* Tasteful global micro-animations & motion polish */
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes reveal-down {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+dialog[open] {
+  animation: sheet-in 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+dialog.drawer[open] {
+  animation: drawer-in 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+dialog[open]::backdrop {
+  animation: backdrop-in 0.2s ease both;
+}
+details[open] > :not(summary) {
+  animation: reveal-down 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+summary svg:last-child {
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Responsive button transitions & subtle icon hover motion */
+.icon,
+.nav-link,
+.primary,
+.secondary,
+.play,
+.back,
+.sync-pill,
+.choice,
+.book,
+.tabs button,
+.filters button,
+.document-row,
+.thread-line,
+.agenda-row,
+.class-name,
+.demo-info,
+.stamp,
+.find {
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease,
+    box-shadow 0.16s ease,
+    opacity 0.16s ease,
+    transform 0.12s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.nav-link svg,
+.icon svg,
+.document-row .arrow,
+.text-link svg {
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), color 0.16s ease;
+}
+.nav-link:hover svg {
+  transform: translateX(1.5px);
+}
+.sidebar-foot .nav-link:hover svg,
+.icon[aria-label='Settings']:hover svg {
+  transform: rotate(30deg);
+}
+.icon[aria-label*='Refresh']:hover svg,
+.icon[aria-label*='Retry']:hover svg {
+  transform: rotate(45deg);
+}
+.document-row:hover .arrow,
+.text-link:hover svg {
+  transform: translateX(2.5px);
+}
+.back:hover svg {
+  transform: translateX(-2.5px);
+}
+button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.theme-switching,
+  html.theme-switching * {
+    transition: none !important;
+  }
+  dialog[open],
+  dialog.drawer[open],
+  dialog[open]::backdrop,
+  details[open] > :not(summary),
+  .autosync-overlay,
+  .autosync-card,
+  .autosync-spinner {
+    animation: none !important;
+  }
+  .nav-link:hover svg,
+  .sidebar-foot .nav-link:hover svg,
+  .icon[aria-label='Settings']:hover svg,
+  .icon[aria-label*='Refresh']:hover svg,
+  .icon[aria-label*='Retry']:hover svg,
+  .document-row:hover .arrow,
+  .text-link:hover svg,
+  .back:hover svg,
+  .answer .retry-btn:hover:not(:disabled) svg,
+  button:active:not(:disabled) {
+    transform: none !important;
+  }
+}
+

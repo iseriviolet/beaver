@@ -1,0 +1,378 @@
+import { useEffect, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { Check, KeyRound, LockKeyhole } from "lucide-react";
+import { Sheet } from "./Sheet";
+import { THEMES } from "./themes";
+import type { ThemeMode } from "./contract";
+
+const providers = {
+  openrouter: {
+    name: "OpenRouter",
+    detail: "Used for conversation and Markdown drafts.",
+  },
+  deepgram: { name: "Deepgram", detail: "Used to transcribe voice messages." },
+};
+type Provider = keyof typeof providers;
+const ids = Object.keys(providers) as Provider[];
+export const defaultModel = "deepseek/deepseek-v4-flash";
+
+type ModelProps = { model: string; setModel: (id: string) => void };
+function ModelSettings({ model, setModel }: ModelProps) {
+  const [custom, choose] = useState(model !== defaultModel);
+  const [error, fail] = useState("");
+  const [message, report] = useState("");
+  return (
+    <>
+      <h3>AI assistant</h3>
+      <div className="form">
+        <label>
+          OpenRouter model
+          <select
+            value={custom ? "custom" : defaultModel}
+            onChange={(e) => {
+              const next = e.target.value === "custom";
+              choose(next);
+              fail("");
+              report("");
+              if (!next) setModel(defaultModel);
+            }}
+          >
+            <option value={defaultModel}>DeepSeek V4 Flash · Default</option>
+            <option value="custom">Custom model ID…</option>
+          </select>
+        </label>
+        {custom && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const id = String(
+                new FormData(e.currentTarget).get("model") || "",
+              ).trim();
+              if (!/^[a-zA-Z0-9._:/-]{2,180}$/.test(id) || /^sk-/i.test(id))
+                return fail("Enter a model ID without spaces.");
+              setModel(id);
+              report("Model saved");
+            }}
+          >
+            <label>
+              Custom model ID
+              <div className="row">
+                <input
+                  name="model"
+                  required
+                  maxLength={180}
+                  autoComplete="off"
+                  spellCheck={false}
+                  defaultValue={model === defaultModel ? "" : model}
+                  placeholder="provider/model"
+                  onInput={() => {
+                    fail("");
+                    report("");
+                  }}
+                />
+                <button className="secondary" type="submit">
+                  Apply
+                </button>
+              </div>
+            </label>
+            {error && (
+              <span className="error" role="alert">
+                {error}
+              </span>
+            )}
+            <span className="fine" role="status">
+              {message || "In use · " + model}
+            </span>
+          </form>
+        )}
+      </div>
+      <p className="fine">
+        Send shares your message, current document and recent conversation with
+        OpenRouter and the model provider. Provider fees may apply.
+      </p>
+    </>
+  );
+}
+
+function DeviceKeys({
+  busy,
+  setBusy,
+}: {
+  busy: boolean;
+  setBusy: (busy: boolean) => void;
+}) {
+  const [provider, select] = useState<Provider>("openrouter");
+  const [keys, setKeys] = useState<Partial<Record<Provider, boolean>>>({});
+  const [error, fail] = useState("");
+  const [message, report] = useState("");
+  const [confirming, confirm] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const [attempt, retry] = useState(0);
+  const configured = keys[provider];
+  useEffect(() => {
+    let active = true;
+    fail("");
+    for (const id of ids) {
+      invoke<boolean>("key", { provider: id, update: null })
+        .then((value) => {
+          if (active) setKeys((old) => ({ ...old, [id]: value }));
+        })
+        .catch(() => {
+          if (active) fail("Could not read all device keys.");
+        });
+    }
+    return () => {
+      active = false;
+    };
+  }, [attempt]);
+  function change(id: Provider) {
+    select(id);
+    confirm(false);
+    report("");
+    if (input.current) input.current.value = "";
+  }
+  async function update(value: string) {
+    if (busy) return;
+    setBusy(true);
+    report("");
+    confirm(false);
+    try {
+      const stored = await invoke<boolean>("key", { provider, update: value });
+      setKeys((old) => ({ ...old, [provider]: stored }));
+      input.current!.value = "";
+      report(stored ? "Saved on this device" : "Key removed");
+      fail("");
+    } catch {
+      fail("Could not update this key. Check device storage and try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  const info = providers[provider];
+  return (
+    <>
+      <h3 className="row">
+        <LockKeyhole />
+        Device keys
+      </h3>
+      <p>
+        {/Windows/i.test(navigator.userAgent)
+          ? "Windows Credential Manager keeps your keys on this PC."
+          : "Beaver keeps your keys in encrypted storage on this device."}{" "}
+        A checkmark means a key is stored. Saving a key makes no provider
+        request.
+      </p>
+      {error && (
+        <div className="notice error" role="alert">
+          {error}{" "}
+          <button
+            className="text-link"
+            disabled={busy}
+            onClick={() => retry(attempt + 1)}
+          >
+            Check vault again
+          </button>
+        </div>
+      )}
+      <div
+        className="provider-pills"
+        role="group"
+        aria-label="Configured providers"
+      >
+        {ids.map((id) => (
+          <button
+            key={id}
+            disabled={busy}
+            className={"provider-pill" + (keys[id] ? " configured" : "")}
+            aria-pressed={provider === id}
+            onClick={() => change(id)}
+          >
+            {keys[id] && <Check aria-label="Configured" />}
+            {providers[id].name}
+          </button>
+        ))}
+      </div>
+      <section className="keyfield" aria-label="Manage provider API key">
+        <div className="form">
+          <label>
+            Provider
+            <select
+              disabled={busy}
+              value={provider}
+              onChange={(e) => change(e.target.value as Provider)}
+            >
+              {ids.map((id) => (
+                <option key={id} value={id}>
+                  {providers[id].name}
+                  {keys[id] ? " · Configured" : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <div className="row between">
+          <label htmlFor="provider-api-key">{info.name} API key</label>
+          <span className={"fine" + (configured ? " green" : "")}>
+            {configured === undefined
+              ? error
+                ? "Unavailable"
+                : "Checking…"
+              : configured
+                ? "Configured"
+                : "Not configured"}
+          </span>
+        </div>
+        <div className="fine">{info.detail}</div>
+        <form
+          className="row"
+          autoComplete="off"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const value = input.current!.value.trim();
+            if (value) void update(value);
+          }}
+        >
+          <input
+            id="provider-api-key"
+            ref={input}
+            type="password"
+            autoComplete="new-password"
+            autoCapitalize="off"
+            spellCheck={false}
+            required
+            pattern=".*\S.*"
+            maxLength={1024}
+            disabled={busy || configured === undefined}
+            placeholder={
+              configured
+                ? "Enter a replacement key"
+                : "Paste your " + info.name + " key"
+            }
+          />
+          <button
+            type="submit"
+            className="primary"
+            disabled={busy || configured === undefined}
+          >
+            {configured ? "Replace" : "Save"}
+          </button>
+        </form>
+        <div className="row between wrap">
+          <span className="fine green" role="status">
+            {busy
+              ? "Working…"
+              : message && (
+                  <span className="row">
+                    <Check />
+                    {message}
+                  </span>
+                )}
+          </span>
+          {confirming ? (
+            <div className="row">
+              <button className="text-link error" onClick={() => update("")}>
+                Confirm removal
+              </button>
+              <button className="text-link" onClick={() => confirm(false)}>
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <button
+              className="text-link"
+              disabled={busy || !configured}
+              onClick={() => confirm(true)}
+            >
+              Remove
+            </button>
+          )}
+        </div>
+      </section>
+    </>
+  );
+}
+
+export function Settings({
+  theme,
+  setTheme,
+  model,
+  setModel,
+  close,
+  initial,
+}: ModelProps & {
+  theme: ThemeMode;
+  setTheme: (id: ThemeMode) => void;
+  close: () => void;
+  initial: "preferences" | "keys";
+}) {
+  const [tab, select] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  function switchTo(next: typeof tab) {
+    if (busy) return;
+    select(next);
+    document.querySelector("dialog.drawer")?.scrollTo(0, 0);
+  }
+  return (
+    <Sheet title="Settings" drawer close={close} disabled={busy}>
+      <div className="row tabs settings-tabs">
+        <button
+          disabled={busy}
+          aria-pressed={tab === "preferences"}
+          onClick={() => switchTo("preferences")}
+        >
+          Preferences
+        </button>
+        <button
+          disabled={busy}
+          aria-pressed={tab === "keys"}
+          onClick={() => switchTo("keys")}
+        >
+          API keys
+        </button>
+      </div>
+      {tab === "preferences" ? (
+        <>
+          <h3>Appearance</h3>
+          <div className="theme-grid" role="group" aria-label="Color theme">
+            {THEMES.map((item) => (
+              <button
+                key={item.id}
+                className="theme-card"
+                aria-pressed={theme === item.id}
+                onClick={() => setTheme(item.id)}
+              >
+                <span className="theme-swatches" aria-hidden>
+                  {item.swatches.map((hex) => (
+                    <span key={hex} style={{ background: hex }} />
+                  ))}
+                </span>
+                <span className="theme-card-copy">
+                  <span className="row between">
+                    <strong>{item.name}</strong>
+                    {theme === item.id && (
+                      <Check className="accent" aria-hidden />
+                    )}
+                  </span>
+                  <span className="fine">{item.tagline}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+          <h3>Transcription</h3>
+          <p className="fine">
+            Deepgram Nova-3 transcribes up to 60 seconds of audio at a time.
+            Stopping a recording sends it to Deepgram. You can edit the
+            transcript before sending your message.
+          </p>
+          <button className="text-link" onClick={() => switchTo("keys")}>
+            <KeyRound />
+            Manage device keys
+          </button>
+          <ModelSettings model={model} setModel={setModel} />
+        </>
+      ) : (
+        <DeviceKeys busy={busy} setBusy={setBusy} />
+      )}
+    </Sheet>
+  );
+}

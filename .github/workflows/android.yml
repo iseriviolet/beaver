@@ -1,0 +1,85 @@
+name: beaver android preview
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: check the local app
+        run: |
+          npm ci
+          npm run check
+          npm run build
+          npm test
+      - name: prepare the android toolchain
+        run: |
+          test -d "$ANDROID_HOME/ndk"
+          ndk="$(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          test -d "$ndk/toolchains"
+          echo "NDK_HOME=$ndk" >> "$GITHUB_ENV"
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          rustup update stable --no-self-update
+          rustup default stable
+          rustup target add aarch64-linux-android
+      - name: generate the android shell
+        run: |
+          npm run tauri -- android init --ci --skip-targets-install
+
+
+      - name: build an arm64 debug apk
+        run: npm run tauri -- android build --ci --apk --debug --target aarch64
+      - uses: actions/upload-artifact@v7
+        with:
+          name: beaver-android-arm64-preview
+          path: src-tauri/gen/android/app/build/outputs/apk/**/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: build and sign arm64 release apk when signing secrets exist
+        id: sign
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASS" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASS" ]; then
+            echo "No Android signing secrets configured; skipping release APK."
+            echo "built=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          npm run tauri -- android build --ci --apk --target aarch64
+          tools_dir="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          unsigned="$(find src-tauri/gen/android/app/build/outputs/apk -path '*/release/*.apk' | head -1)"
+          test -n "$unsigned"
+          ks="$(mktemp /tmp/beaver-ks.XXXXXX.jks)"
+          trap 'rm -f "$ks"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$ks"
+          aligned="/tmp/beaver-aligned.apk"
+          out="src-tauri/gen/android/app/build/outputs/apk/beaver-android-arm64-release.apk"
+          "$tools_dir/zipalign" -f -p 4 "$unsigned" "$aligned"
+          "$tools_dir/apksigner" sign --ks "$ks" --ks-pass "env:KEYSTORE_PASS" --ks-key-alias "$KEY_ALIAS" --key-pass "env:KEY_PASS" --out "$out" "$aligned"
+          "$tools_dir/apksigner" verify "$out"
+          rm -f "$aligned"
+          echo "built=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        if: steps.sign.outputs.built == 'true'
+        with:
+          name: beaver-android-arm64-release
+          path: src-tauri/gen/android/app/build/outputs/apk/beaver-android-arm64-release.apk
+          if-no-files-found: error
+          retention-days: 30
+

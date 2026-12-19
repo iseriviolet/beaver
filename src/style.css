@@ -1,0 +1,387 @@
+/* Beaver workspace additions to Moose's shell, sheets and themes. */
+.subject-nav {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  min-height: 86px;
+}
+.sidebar-foot {
+  flex: none;
+}
+.subject-nav .nav-link span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.subject-nav .dot {
+  display: block;
+}
+.sidebar .nav-link:disabled,
+.sidebar .brand:disabled,
+.tabs button:disabled {
+  background: transparent;
+  opacity: 0.65;
+}
+.sidebar .brand {
+  gap: 6px;
+}
+.sidebar .brandmark {
+  width: 33px;
+  height: 33px;
+}
+.drawer .sheet {
+  min-height: 100%;
+}
+.sheet .form {
+  grid-template-columns: minmax(0, 1fr);
+}
+.sheet select {
+  text-overflow: ellipsis;
+}
+.sheet .keyfield .row label {
+  margin: 0;
+}
+.sheet .form .secondary {
+  flex: none;
+}
+.sheet .settings-tabs button[aria-pressed="true"]::after {
+  bottom: -13px;
+}
+.sheet .notice {
+  margin-bottom: 12px;
+}
+.sync-pill {
+  pointer-events: none;
+  flex-shrink: 0;
+}
+.notice {
+  margin-bottom: 16px;
+  overflow-wrap: anywhere;
+}
+.notice .text-link {
+  flex: none;
+}
+.recent,
+.home-grid section {
+  min-width: 0;
+}
+.capture h2 {
+  text-wrap: balance;
+}
+.books.single {
+  margin-top: 17px;
+  gap: 10px;
+}
+.book {
+  color: var(--foreground);
+}
+.book .cover,
+.document-row .cover {
+  padding: 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  stroke-width: 1.4;
+  flex-shrink: 0;
+}
+.document-row .cover {
+  padding: 13px;
+}
+.document-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  padding-bottom: 2px;
+}
+.recent-empty {
+  margin: 23px 0;
+}
+.empty-library {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin: 23px 0;
+}
+.empty-library svg {
+  color: var(--moss-text);
+  width: 28px;
+  height: 28px;
+}
+.create-actions {
+  gap: 10px;
+}
+.recent .create-actions {
+  margin-top: 16px;
+}
+.library-bar {
+  margin-bottom: 22px;
+}
+.library-bar .search-field {
+  margin: 0;
+  flex: 0 1 300px;
+}
+.library-bar .search-field input {
+  font-size: 14px;
+}
+.workspace-head {
+  margin: 0 0 14px;
+}
+.save-actions {
+  justify-content: flex-end;
+  margin-left: auto;
+}
+.tabs button {
+  gap: 7px;
+}
+.tabs svg {
+  height: 17px;
+  width: 17px;
+}
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  align-items: start;
+  gap: clamp(16px, 2vw, 34px);
+  margin-top: 24px;
+}
+.workspace > * {
+  min-width: 0;
+}
+.reading {
+  max-width: 790px;
+  margin: 34px auto;
+}
+.workspace .paper,
+.workspace .conversation,
+.editor {
+  height: calc(100dvh - 240px);
+  min-height: 400px;
+}
+.editor {
+  font: 15px/1.7 var(--mono);
+  resize: vertical;
+  padding: 21px;
+  tab-size: 2;
+}
+.workspace .paper {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  padding: clamp(18px, 2vw, 32px);
+  overflow: auto;
+}
+.paper {
+  font: 400 18px/1.65 var(--body);
+  overflow-wrap: anywhere;
+}
+.paper h1 {
+  font-size: clamp(30px, 2.6vw, 39px);
+}
+.paper :is(h2, h3, h4) {
+  margin: 1.2em 0 0.55em;
+}
+.paper > :first-child {
+  margin-top: 0;
+}
+.paper p,
+.paper ul,
+.paper ol,
+.paper pre {
+  margin: 0 0 0.9em;
+}
+.paper li {
+  margin: 0.3em 0;
+}
+.paper blockquote {
+  margin: 1em 0;
+  border-left: 3px solid var(--accent-text);
+  padding-left: 1em;
+  color: var(--foreground-secondary);
+}
+.paper pre {
+  white-space: pre-wrap;
+  font-size: 0.9em;
+}
+.paper :is(ul, ol) {
+  padding-left: 1.4em;
+}
+.paper ul.contains-task-list {
+  padding: 0;
+}
+.paper .task-list-item {
+  list-style: none;
+}
+.paper .task-list-item > input[type="checkbox"] {
+  min-height: 0;
+  width: 18px;
+  height: 18px;
+  vertical-align: -3px;
+  margin: 0 7px 0 0;
+  accent-color: var(--primary);
+}
+.paper .task-list-item:has(> input:checked) {
+  color: var(--foreground-muted);
+  text-decoration: line-through;
+}
+.paper table {
+  display: block;
+  overflow: auto;
+  border-collapse: collapse;
+}
+.paper :is(td, th) {
+  border: 1px solid var(--border);
+  padding: 6px 10px;
+}
+.conversation {
+  gap: 14px;
+}
+.conversation .welcome {
+  max-width: 410px;
+  margin: auto;
+}
+.welcome p {
+  color: var(--foreground-secondary);
+}
+.bubble,
+.reply p {
+  white-space: pre-wrap;
+}
+.reply p {
+  margin: 8px 0 24px;
+}
+.question textarea {
+  max-height: 26vh;
+}
+.question .primary {
+  min-height: 37px;
+}
+.question .row {
+  gap: 5px;
+}
+@media (max-width: 920px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .workspace .paper {
+    height: auto;
+    min-height: 160px;
+  }
+  .workspace .conversation {
+    height: auto;
+    min-height: 0;
+  }
+  .workspace .feed {
+    flex: none;
+    max-height: 45dvh;
+  }
+  .welcome {
+    padding: 12px;
+  }
+  .editor {
+    height: 42dvh;
+    min-height: 240px;
+  }
+  .books.single {
+    grid-template-columns: repeat(auto-fit, minmax(min(218px, 100%), 1fr));
+  }
+}
+@media (max-width: 700px) {
+  .home-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .record-actions button:not(.demo-info) {
+    white-space: nowrap;
+  }
+  .capture .capture-copy {
+    min-height: 232px;
+  }
+  .capture .capture-copy h2 {
+    max-width: 54%;
+  }
+  .paper {
+    font-size: 17px;
+  }
+  .document-row .cover {
+    width: 46px;
+    height: 46px;
+    padding: 10px;
+  }
+  .library-bar .search-field {
+    flex-basis: 100%;
+  }
+  .books {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+  }
+  .book {
+    padding: 12px;
+  }
+  .workspace-head .primary,
+  .workspace-head .secondary {
+    min-height: 39px;
+    padding: 0 12px;
+  }
+  .tabs button {
+    gap: 5px;
+  }
+  .question .primary {
+    padding-inline: 10px;
+  }
+}
+@media (max-width: 480px) {
+  .capture .capture-copy {
+    min-height: 216px;
+  }
+  .capture .capture-copy h2 {
+    max-width: 58%;
+  }
+  .record-actions {
+    gap: 7px;
+    padding-inline: 12px;
+  }
+  .record-actions button:not(.demo-info) {
+    font-size: 14px;
+    padding: 0 5px;
+    gap: 5px;
+    height: 44px;
+  }
+  .tabs svg {
+    display: none;
+  }
+  .tools .sync-pill {
+    font-size: 11px;
+    padding: 5px 8px;
+  }
+  .page-heading h1 {
+    font-size: 28px;
+  }
+  .title-date .date {
+    font-size: 12px;
+  }
+  .save-actions {
+    gap: 6px;
+  }
+  .welcome {
+    padding: 5px 0;
+    gap: 9px;
+  }
+}
+@media (max-width: 370px) {
+  .record-actions button svg {
+    display: none;
+  }
+  .capture .capture-copy {
+    min-height: 208px;
+  }
+  .section-head h2 {
+    font-size: 21px;
+  }
+  .sheet .keyfield .row {
+    flex-wrap: wrap;
+  }
+  .sheet .keyfield form input {
+    min-width: 152px;
+  }
+  .sheet .keyfield .fine {
+    font-size: 12px;
+  }
+}
