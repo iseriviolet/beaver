@@ -5,7 +5,7 @@ await build({
   bundle: true,
   minify: true,
   outdir: "dist",
-  loader: { ".woff2": "file", ".woff": "file" },
+  loader: { ".gs": "text", ".woff2": "file", ".woff": "file" },
   target: "es2022",
 });
 writeFileSync(

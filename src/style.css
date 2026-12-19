@@ -50,7 +50,6 @@
   margin-bottom: 12px;
 }
 .sync-pill {
-  pointer-events: none;
   flex-shrink: 0;
 }
 .notice {

@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "icons": "tauri icon icons/chisel.svg --output src-tauri/icons",
     "test:ui": "node tests/interface.mjs",
     "check": "tsc --noEmit",
     "build": "node build.mjs",
@@ -29,5 +30,5 @@
     "prettier": "^3.10.3",
     "typescript": "5.9.3"
   },
-  "version": "0.1.1"
+  "version": "0.2.0"
 }

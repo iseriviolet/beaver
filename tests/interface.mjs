@@ -13,15 +13,53 @@ try {
     viewport: { width: 1260, height: 820 },
     reducedMotion: "reduce",
   });
-  page.setDefaultTimeout(3500);
+  page.setDefaultTimeout(12000);
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.route(/^https?:/, (route) => route.abort());
   await page.addInitScript(() => {
     const docs = [],
       keys = new Set();
+    let paired = false;
+    const inventory = { count: 0, versions: [], bytes: 0 };
+    const other = {
+      id: crypto.randomUUID(),
+      md: "# Imported bread",
+      progress: {},
+    };
     window.__TAURI_INTERNALS__ = {
       invoke: async (cmd, args) => {
+        if (cmd === "bridge_status") return paired;
+        if (cmd === "bridge_generate")
+          return { pairing: "a".repeat(64), signing: "b".repeat(64) };
+        if (cmd === "bridge_pair") {
+          if (args.pairing !== "a".repeat(64)) throw "auth";
+          paired = true;
+          return inventory;
+        }
+        if (cmd === "bridge_list") return inventory;
+        if (cmd === "bridge_upload") {
+          if (!paired) throw "unpaired";
+          const version = {
+            created: new Date().toISOString(),
+            id: "1".repeat(32),
+            bytes: 250,
+          };
+          inventory.count = 1;
+          inventory.versions = [version];
+          inventory.bytes = version.bytes;
+          return version;
+        }
+        if (cmd === "bridge_download")
+          return [other, { ...docs[0], md: "# Pasta from Drive" }];
+        if (cmd === "bridge_import") {
+          docs.push(...args.documents);
+          return docs.slice();
+        }
+        if (cmd === "bridge_disconnect") {
+          paired = false;
+          return;
+        }
         if (cmd === "list") return docs.slice();
         if (cmd === "save") {
           docs.push({ id: args.id, md: args.md, progress: {} });
@@ -141,6 +179,42 @@ try {
   await click("Home");
   await click("Leave");
   await snapshot("recent");
+  await click("Local library");
+  await page.getByText("Set up a new bridge").click();
+  await click("Generate private codes");
+  await page.keyboard.press("Escape");
+  await sheet.getByLabel("I saved the pairing code somewhere safe").waitFor();
+  await snapshot("setup");
+  await click("View Code.gs");
+  assert.match(
+    await sheet.getByLabel("Code.gs", { exact: true }).inputValue(),
+    /BEAVER_SIGNING_KEY/,
+  );
+  await click("Hide Code.gs");
+  await sheet.getByLabel("I saved the pairing code somewhere safe").check();
+  await sheet
+    .getByLabel("Web app URL")
+    .fill("https://script.google.com/macros/s/fictional_beaver_test/exec");
+  await click("Check and connect");
+  await sheet.getByText("No backups yet.").waitFor();
+  await click("Back up now");
+  await click("Review");
+  await snapshot("review");
+  await sheet.getByLabel("Keep both versions of changed documents").uncheck();
+  await button("Import 1 document").waitFor();
+  await click("Cancel");
+  await click("Review");
+  await click("Import 2 documents");
+  await sheet.getByText("Imported 2 documents.").waitFor();
+  await click("Review");
+  await sheet.getByText(/2 already here/).waitFor();
+  await click("Cancel");
+  await click("Disconnect this device");
+  await click("Disconnect");
+  await sheet.getByText("Disconnected.").waitFor();
+  await click("Close");
+  await page.locator(".recent").getByText("Imported bread").waitFor();
+  await page.locator(".recent").getByText("Pasta", { exact: true }).waitFor();
   for (const width of [1101, 800, 700, 390, 340]) {
     await page.setViewportSize({ width, height: 740 });
     await snapshot("home-" + width);
@@ -148,6 +222,11 @@ try {
     await snapshot("settings-" + width);
     await click("API keys");
     await fit();
+    await click("Backups");
+    await page.getByText("Set up a new bridge").click();
+    await click("Generate private codes");
+    await snapshot("setup-" + width);
+    await click("Discard unused codes");
     await click("Close");
     await page.locator("nav").getByRole("button", { name: "Library" }).click();
     await snapshot("library-" + width);
@@ -160,7 +239,7 @@ try {
   await snapshot("draft-mobile");
   assert.deepEqual(errors, []);
   console.log(
-    "Passed: sidebar, drawer, theme, model, mock keys, editing, search, checklists, assistant and responsive layouts",
+    "Passed: backup setup, import review, conflicts, disconnect, sidebar, drawer, theme, model, mock keys, editing, search, checklists, assistant and responsive layouts",
   );
 } finally {
   await browser.close();

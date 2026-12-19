@@ -38,7 +38,7 @@ import "./responsive.css";
 import "./themes.css";
 import "./style.css";
 type Turn = { role: "user" | "assistant"; content: string };
-type Modal = "search" | "preferences" | "keys" | null;
+type Modal = "search" | "preferences" | "keys" | "backups" | null;
 
 function rememberOrder(docs: Doc[]) {
   try {
@@ -314,12 +314,13 @@ function App() {
                   )}
                 </div>
                 <div className="row tools">
-                  <span
+                  <button
+                    title="Open Drive backups"
+                    onClick={() => show("backups")}
                     className={
                       "sync-pill" +
                       (dirty && page === "document" ? " offline" : "")
                     }
-                    role="status"
                   >
                     <HardDrive />
                     {page !== "document"
@@ -329,7 +330,7 @@ function App() {
                         : dirty || !doc.id
                           ? "Unsaved draft"
                           : "Saved locally"}
-                  </span>
+                  </button>
                 </div>
               </div>
             </header>
@@ -607,9 +608,12 @@ function App() {
       {modal === "search" && (
         <SearchSheet docs={docs} open={open} close={close} />
       )}
-      {(modal === "preferences" || modal === "keys") && (
+      {(modal === "preferences" || modal === "keys" || modal === "backups") && (
         <Settings
           initial={modal}
+          locked={locked}
+          draft={page === "document" && dirty}
+          onLibrary={(items) => setDocs(ordered(items))}
           close={close}
           theme={theme}
           setTheme={setTheme}

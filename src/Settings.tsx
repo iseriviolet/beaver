@@ -1,3 +1,4 @@
+import { DrivePanel, type DriveProps } from "./DrivePanel";
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Check, KeyRound, LockKeyhole } from "lucide-react";
@@ -299,35 +300,47 @@ export function Settings({
   setModel,
   close,
   initial,
-}: ModelProps & {
-  theme: ThemeMode;
-  setTheme: (id: ThemeMode) => void;
-  close: () => void;
-  initial: "preferences" | "keys";
-}) {
+  locked,
+  draft,
+  onLibrary,
+}: ModelProps &
+  DriveProps & {
+    theme: ThemeMode;
+    setTheme: (id: ThemeMode) => void;
+    close: () => void;
+    initial: "preferences" | "keys" | "backups";
+  }) {
   const [tab, select] = useState(initial);
   const [busy, setBusy] = useState(false);
+  const [guarded, guard] = useState(false);
   function switchTo(next: typeof tab) {
-    if (busy) return;
+    if (busy || guarded) return;
     select(next);
     document.querySelector("dialog.drawer")?.scrollTo(0, 0);
   }
   return (
-    <Sheet title="Settings" drawer close={close} disabled={busy}>
+    <Sheet title="Settings" drawer close={close} disabled={busy || guarded}>
       <div className="row tabs settings-tabs">
         <button
-          disabled={busy}
+          disabled={busy || guarded}
           aria-pressed={tab === "preferences"}
           onClick={() => switchTo("preferences")}
         >
           Preferences
         </button>
         <button
-          disabled={busy}
+          disabled={busy || guarded}
           aria-pressed={tab === "keys"}
           onClick={() => switchTo("keys")}
         >
           API keys
+        </button>
+        <button
+          disabled={busy || guarded}
+          aria-pressed={tab === "backups"}
+          onClick={() => switchTo("backups")}
+        >
+          Backups
         </button>
       </div>
       {tab === "preferences" ? (
@@ -370,8 +383,16 @@ export function Settings({
           </button>
           <ModelSettings model={model} setModel={setModel} />
         </>
-      ) : (
+      ) : tab === "keys" ? (
         <DeviceKeys busy={busy} setBusy={setBusy} />
+      ) : (
+        <DrivePanel
+          onLibrary={onLibrary}
+          draft={draft}
+          locked={locked}
+          setBusy={setBusy}
+          guard={guard}
+        />
       )}
     </Sheet>
   );

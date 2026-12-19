@@ -37,8 +37,7 @@ jobs:
       - name: generate the android shell
         run: |
           npm run tauri -- android init --ci --skip-targets-install
-
-
+          cp -R src-tauri/icons/android/. src-tauri/gen/android/app/src/main/res/
       - name: build an arm64 debug apk
         run: npm run tauri -- android build --ci --apk --debug --target aarch64
       - uses: actions/upload-artifact@v7
@@ -82,4 +81,3 @@ jobs:
           path: src-tauri/gen/android/app/build/outputs/apk/beaver-android-arm64-release.apk
           if-no-files-found: error
           retention-days: 30
-

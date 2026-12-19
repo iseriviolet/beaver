@@ -1,4 +1,4 @@
-# beaver 0.1.1
+# beaver 0.2.0
 
 Personal Markdown library and conversational drafting preview. This is a separate Tauri 2 app based on Moose's woodland artwork, themes, vault and packaging workflows.
 
@@ -16,7 +16,7 @@ For AI drafting, add an OpenRouter key in Settings. Select Paste notes, paste un
 
 Talk to Beaver also accepts typed messages. Record sends a clip to Deepgram on stop or after 60 seconds. This requires a Deepgram key and webview microphone support. Check the transcription before sending. Replies are text. Send includes the current document and up to 12 recent conversation messages with your request. Cloud calls can incur charges. No keys are included.
 
-Windows stores keys in Credential Manager. Other builds use Moose's file vault with a device-local key. Markdown and progress are unencrypted under the app's local data directory, on Windows under %LOCALAPPDATA%/io.github.iseriviolet.beaver. Documents are UUID-named files in documents/. Back up that folder and library.sqlite3 while the app is closed. No Drive sync yet.
+Windows stores keys in Credential Manager. Other builds use Moose's file vault with a device-local key. Markdown and progress are unencrypted under the app's local data directory, on Windows under %LOCALAPPDATA%/io.github.iseriviolet.beaver. Documents are UUID-named files in documents/. Back up that folder and library.sqlite3 while the app is closed. Settings → Backups provides [manual encrypted Google Drive backups and reviewed imports](bridge/README.md). Each snapshot includes saved Markdown and checklist progress. Changed versions are imported as copies.
 
 ## Development
 
@@ -33,4 +33,8 @@ npm run tauri -- build --ci --bundles nsis
 
 After building the frontend, run `npm run test:ui` with Edge installed for the local interface smoke test. This uses a temporary browser profile and simulated Tauri commands. Set `BEAVER_BROWSER=chrome` to use Chrome.
 
-Linux RPM/DEB and Android APK workflows are prepared but unverified. Android microphone permission handling is pending. Photos, OCR, spoken replies, URL fetching and cloud backup are future work. The first build uses Moose's app icon.
+Linux RPM/DEB and Android APK workflows are prepared but unverified. Android microphone permission handling is pending. Photos, OCR, spoken replies, URL fetching and automatic synchronization are future work.
+
+## Icons
+
+[Chisel](icons/chisel.svg) is the launcher and window icon. Regenerate the Tauri assets with `npm run icons`. The matching monochrome sidebar path is in `src/woodcut.tsx`. Alternatives are [Paddle](icons/paddle.svg), [Lodge](icons/lodge.svg) and [Fold](icons/fold.svg).

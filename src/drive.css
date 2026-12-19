@@ -1,0 +1,167 @@
+.drive-panel fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.drive-panel .notice {
+  flex-wrap: wrap;
+  font: 520 14px/1.45 var(--ui);
+}
+.drive-panel .notice b {
+  color: var(--moss-text);
+}
+.drive-feedback {
+  font: 500 14px/1.45 var(--ui);
+  color: var(--moss-text);
+  margin: 14px 0;
+}
+.drive-panel .sync-line {
+  gap: 10px;
+}
+.drive-panel .sync-line > button {
+  flex: 1 1 auto;
+}
+.drive-panel .bridge-setup {
+  background: var(--surface);
+  border-radius: 12px;
+  margin: 16px 0 20px;
+  border: 1px solid var(--border);
+  padding: 0 14px;
+  overflow-wrap: anywhere;
+  font: 450 14px/1.55 var(--ui);
+}
+.bridge-setup summary {
+  cursor: pointer;
+  padding: 12px 0;
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.bridge-setup[open] {
+  padding-bottom: 12px;
+}
+.bridge-setup b {
+  display: block;
+  margin: 18px 0 5px;
+}
+.bridge-setup .copy-field {
+  margin: 9px 0;
+}
+.copy-field button {
+  min-height: 40px;
+  padding-inline: 9px;
+  font-size: 13px;
+}
+.copy-field button.text-link {
+  padding: 0;
+}
+.copy-field textarea {
+  margin-top: 8px;
+  width: 100%;
+  background: var(--background);
+  font: 13px/1.5 var(--mono);
+}
+.drive-panel input {
+  width: 100%;
+}
+.drive-panel .version-line {
+  border-top: 1px solid var(--border);
+  padding: 11px 0;
+  flex-wrap: wrap;
+  font: 500 14px/1.45 var(--ui);
+}
+.drive-panel .version-line .fine {
+  display: block;
+  margin-top: 2px;
+}
+.drive-panel .vault-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 18px 0;
+}
+.drive-panel .vault-note svg {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+}
+.drive-panel .text-link {
+  margin-top: 8px;
+}
+.confirm-save {
+  margin: 12px 0 8px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--background);
+  cursor: pointer;
+  font: 520 13.5px/1.45 var(--ui);
+}
+.confirm-save input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+  flex-shrink: 0;
+  accent-color: var(--primary);
+  margin: 0;
+  padding: 0;
+}
+.confirm-save.needs-attention {
+  border-color: var(--clay-text);
+}
+.pairing-guard-notice {
+  margin: 0 0 12px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--clay-text);
+  background: var(--background);
+  color: var(--clay-text);
+  font: 500 13px/1.45 var(--ui);
+}
+
+.drive-panel .sync-line {
+  margin: 14px 0;
+}
+.drive-panel .version-line:last-of-type {
+  margin-bottom: 14px;
+}
+.drive-panel .bridge-setup p {
+  margin: 8px 0 12px;
+}
+.drive-panel .review pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.drive-panel .restore-list {
+  max-height: 35dvh;
+  overflow: auto;
+  margin: 10px 0 20px;
+}
+.drive-panel .restore-list summary {
+  padding: 7px 0;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.drive-panel .drive-feedback {
+  margin: 12px 0;
+}
+.drive-panel :is(code, textarea) {
+  overflow-wrap: anywhere;
+}
+.drive-panel .copy-field .secondary {
+  flex: none;
+}
+.drive-panel .form input {
+  font-size: 14px;
+}
+@media (max-width: 380px) {
+  .settings-tabs button {
+    font-size: 13px;
+    padding-inline: 5px;
+  }
+  .drive-panel .copy-field .row {
+    flex-wrap: wrap;
+  }
+}

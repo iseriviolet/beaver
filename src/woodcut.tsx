@@ -547,17 +547,9 @@ export function TodayMark() {
 }
 export function Mark() {
   return (
-    <svg
-      className="brandmark"
-      viewBox="0 0 32 32"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.5"
-      strokeLinecap="round"
-      aria-hidden="true"
-    >
-      <path d="M5 13C0 6 8 2 12 8Q16 7 20 8C24 2 32 6 27 13C32 24 23 25 16 22C9 25 0 24 5 13Z" />
-      <path d="M12 24V28H20V24M16 22V28M14 18L16 20L18 18ZM10 14h.1M22 14h.1" />
+    <svg className="brandmark" viewBox="0 0 32 32" fill="none" stroke="currentColor"
+      strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 7.5 12 10.5 16 15 20 10.5 28 7.5M7.5 13 9.5 23.5 16 26 22.5 23.5 24.5 13M16 15V25" />
     </svg>
   )
 }

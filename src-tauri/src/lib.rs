@@ -5,8 +5,17 @@ mod storage {
     pub type Result<T> = std::result::Result<T, &'static str>;
 }
 use storage::Result;
+mod bridge;
 #[cfg(any(not(windows), test))]
 mod vault;
+use rusqlite::OptionalExtension;
+#[derive(serde::Serialize, serde::Deserialize, PartialEq, Eq, Debug, Clone)]
+#[serde(deny_unknown_fields)]
+struct Document {
+    id: String,
+    md: String,
+    progress: std::collections::BTreeMap<String, bool>,
+}
 
 struct Library {
     dir: PathBuf,
@@ -21,22 +30,39 @@ fn path(lib: &Library, id: &str) -> Result<PathBuf> {
     Ok(lib.dir.join(format!("{id}.md")))
 }
 #[tauri::command]
-fn list(lib: State<Library>) -> Result<Vec<Value>> {
+fn list(lib: State<Library>) -> Result<Vec<Document>> {
     let db = lib.db.lock().map_err(|_| "Library busy")?;
+    read_docs(&lib, &db)
+}
+fn read_docs(lib: &Library, db: &rusqlite::Connection) -> Result<Vec<Document>> {
     let mut docs = Vec::new();
     for file in fs::read_dir(&lib.dir).map_err(|_| "Cannot open library")? {
-        let p = file.map_err(|_| "Cannot read folder")?.path();
+        let entry = file.map_err(|_| "Cannot read folder")?;
+        if !entry
+            .file_type()
+            .map_err(|_| "Cannot read file type")?
+            .is_file()
+        {
+            continue;
+        }
+        let p = entry.path();
         let Some(id) = p.file_stem().and_then(|v| v.to_str()) else {
             continue;
         };
-        if path(&lib, id).ok().as_ref() != Some(&p) {
+        if path(lib, id).ok().as_ref() != Some(&p) {
             continue;
         }
         let md = fs::read_to_string(&p).map_err(|_| "Cannot read Markdown")?;
-        let progress: String = db
+        let progress: Option<String> = db
             .query_row("SELECT state FROM progress WHERE id=?", [id], |r| r.get(0))
-            .unwrap_or_default();
-        docs.push(json!({"id":id,"md":md,"progress":serde_json::from_str::<Value>(&progress).unwrap_or(json!({}))}));
+            .optional()
+            .map_err(|_| "Cannot read progress")?;
+        docs.push(Document {
+            id: id.to_owned(),
+            md,
+            progress: serde_json::from_str(progress.as_deref().unwrap_or("{}"))
+                .map_err(|_| "Invalid checklist progress")?,
+        });
     }
     Ok(docs)
 }
@@ -61,14 +87,21 @@ fn save(lib: State<Library>, id: String, md: String, previous: Option<String>) -
     Ok(())
 }
 #[tauri::command]
-fn progress(lib: State<Library>, id: String, state: Value) -> Result<()> {
+fn progress(
+    lib: State<Library>,
+    id: String,
+    state: std::collections::BTreeMap<String, bool>,
+) -> Result<()> {
     path(&lib, &id)?;
     lib.db
         .lock()
         .map_err(|_| "Library busy")?
         .execute(
             "INSERT OR REPLACE INTO progress VALUES (?,?)",
-            [id, state.to_string()],
+            [
+                id,
+                serde_json::to_string(&state).map_err(|_| "Invalid progress")?,
+            ],
         )
         .map_err(|_| "Progress save failed")?;
     Ok(())
@@ -77,6 +110,9 @@ fn credential(lib: &Library, provider: &str, update: Option<String>) -> Result<O
     if !matches!(provider, "deepgram" | "openrouter") {
         return Err("Unknown provider");
     }
+    device_secret(lib, provider, update)
+}
+fn device_secret(lib: &Library, provider: &str, update: Option<String>) -> Result<Option<String>> {
     #[cfg(windows)]
     {
         let _ = lib;
@@ -201,7 +237,20 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            list, save, progress, key, transcribe, draft
+            list,
+            save,
+            progress,
+            key,
+            transcribe,
+            draft,
+            bridge::bridge_generate,
+            bridge::bridge_status,
+            bridge::bridge_pair,
+            bridge::bridge_list,
+            bridge::bridge_upload,
+            bridge::bridge_download,
+            bridge::bridge_import,
+            bridge::bridge_disconnect
         ])
         .run(tauri::generate_context!())
         .expect("Could not launch Beaver");

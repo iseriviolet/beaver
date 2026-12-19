@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "beaver",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "identifier": "io.github.iseriviolet.beaver",
   "build": {
     "frontendDist": "../dist",
@@ -31,7 +31,7 @@
     "active": true,
     "targets": "all",
     "category": "Productivity",
-    "windows": { "nsis": { "installMode": "currentUser", "startMenuFolder": "beaver" } },
+    "windows": { "nsis": { "installMode": "currentUser", "startMenuFolder": "beaver", "installerIcon": "icons/icon.ico", "uninstallerIcon": "icons/icon.ico" } },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
