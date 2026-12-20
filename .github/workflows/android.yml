@@ -5,7 +5,7 @@ on:
     branches: [main]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   android:
@@ -82,3 +82,32 @@ jobs:
           path: src-tauri/gen/android/app/build/outputs/apk/beaver-android-arm64-release.apk
           if-no-files-found: error
           retention-days: 30
+      - name: publish direct-download APK to GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./package.json').version")"
+          apk_dir="$(mktemp -d)"
+          trap 'rm -rf "$apk_dir"' EXIT
+          if [ "${{ steps.sign.outputs.built }}" = "true" ]; then
+            src="src-tauri/gen/android/app/build/outputs/apk/beaver-android-arm64-release.apk"
+            out="$apk_dir/beaver-${version}-android-arm64.apk"
+          else
+            src="$(find src-tauri/gen/android/app/build/outputs/apk -path '*/debug/*.apk' | head -1)"
+            out="$apk_dir/beaver-${version}-android-arm64-debug.apk"
+          fi
+          test -f "$src"
+          cp "$src" "$out"
+          size_mb="$(awk -v b="$(stat -c%s "$out")" 'BEGIN { printf "%.1f MB", b / 1048576 }')"
+          notes="Direct Android APK for **Beaver v${version}** (\`${GITHUB_SHA::7}\`, ${size_mb}). Open this page on your phone and tap the \`.apk\` file below to download and install directly—no zip extraction needed."
+          if gh release view latest >/dev/null 2>&1; then
+            while IFS= read -r asset; do
+              [ -n "$asset" ] && gh release delete-asset latest "$asset" --yes || true
+            done < <(gh release view latest --json assets --jq '.assets[].name')
+            gh release edit latest --title "Beaver v${version} (Android)" --notes "$notes" --latest
+            gh release upload latest "$out" --clobber
+          else
+            gh release create latest "$out" --title "Beaver v${version} (Android)" --notes "$notes" --target "$GITHUB_SHA" --latest
+          fi
