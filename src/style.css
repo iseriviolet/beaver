@@ -352,6 +352,15 @@ input[type="checkbox"].beaver-check:focus-visible,
 .conversation {
   gap: 12px;
 }
+.chat-bar {
+  padding: 2px 4px 8px;
+  border-bottom: 1px solid var(--border);
+  gap: 8px;
+}
+.chat-bar .text-link {
+  min-height: 30px;
+  font-size: 13px;
+}
 .conversation .welcome {
   max-width: 410px;
   margin: auto;

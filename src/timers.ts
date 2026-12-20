@@ -184,7 +184,7 @@ export function stableTimerId(
   return `${scope || "draft"}:${line}:${seconds}:${label.toLowerCase().slice(0, 24)}`;
 }
 
-// Gentle offline Web Audio chime for timer completion
+// Loud, piercing digital kitchen-timer alarm (offline Web Audio, no assets)
 let audioCtx: AudioContext | null = null;
 let chimeLoop: ReturnType<typeof setInterval> | null = null;
 
@@ -204,7 +204,7 @@ export function primeTimerAudio(): void {
   }
 }
 
-function playSingleChime(): void {
+export function playAlarmBurst(): void {
   try {
     const Ctx =
       window.AudioContext ||
@@ -213,25 +213,49 @@ function playSingleChime(): void {
     if (!Ctx) return;
     if (!audioCtx) audioCtx = new Ctx();
     if (audioCtx.state === "suspended") void audioCtx.resume();
+
     const now = audioCtx.currentTime;
-    const notes = [587.33, 783.99, 1046.5]; // D5, G5, C6 warm triad
-    notes.forEach((freq, idx) => {
-      if (!audioCtx) return;
-      const osc = audioCtx.createOscillator();
+    const comp = audioCtx.createDynamicsCompressor();
+    comp.threshold.setValueAtTime(-10, now);
+    comp.knee.setValueAtTime(6, now);
+    comp.ratio.setValueAtTime(10, now);
+    comp.attack.setValueAtTime(0.002, now);
+    comp.release.setValueAtTime(0.08, now);
+    comp.connect(audioCtx.destination);
+
+    // Classic piercing 4-pulse digital kitchen timer cadence (C7 + E7 dual harmonic)
+    const pulses = [0, 0.16, 0.32, 0.48];
+    for (const offset of pulses) {
+      const start = now + offset;
+      const stop = start + 0.115;
+
+      const osc1 = audioCtx.createOscillator();
+      const osc2 = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(freq, now + idx * 0.14);
-      gain.gain.setValueAtTime(0.0001, now + idx * 0.14);
-      gain.gain.exponentialRampToValueAtTime(0.16, now + idx * 0.14 + 0.03);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.14 + 0.55);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start(now + idx * 0.14);
-      osc.stop(now + idx * 0.14 + 0.6);
-    });
+
+      osc1.type = "square";
+      osc1.frequency.setValueAtTime(2093.0, start); // C7 piercing fundamental
+      osc2.type = "sine";
+      osc2.frequency.setValueAtTime(2637.02, start); // E7 bright overtone
+
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.linearRampToValueAtTime(0.85, start + 0.008);
+      gain.gain.setValueAtTime(0.85, stop - 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, stop);
+
+      osc1.connect(gain);
+      osc2.connect(gain);
+      gain.connect(comp);
+
+      osc1.start(start);
+      osc2.start(start);
+      osc1.stop(stop + 0.01);
+      osc2.stop(stop + 0.01);
+    }
+
     if (typeof navigator !== "undefined" && "vibrate" in navigator) {
       try {
-        navigator.vibrate([180, 100, 180, 100, 260]);
+        navigator.vibrate([320, 120, 320, 120, 480]);
       } catch {
         // Ignore vibration failures.
       }
@@ -243,16 +267,16 @@ function playSingleChime(): void {
 
 export function startTimerChime(): void {
   stopTimerChime();
-  playSingleChime();
+  playAlarmBurst();
   let count = 0;
   chimeLoop = setInterval(() => {
     count++;
-    if (count >= 5) {
+    if (count >= 80) {
       stopTimerChime();
       return;
     }
-    playSingleChime();
-  }, 2400);
+    playAlarmBurst();
+  }, 1450);
 }
 
 export function stopTimerChime(): void {

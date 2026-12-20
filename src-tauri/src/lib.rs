@@ -180,6 +180,60 @@ fn save(lib: State<Library>, id: String, md: String, previous: Option<String>) -
     temp.persist(p).map_err(|_| "Save failed")?;
     Ok(())
 }
+fn chat_key(id: &str) -> Result<&str> {
+    if id == "draft"
+        || (id.len() == 36 && id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-'))
+    {
+        return Ok(id);
+    }
+    Err("Invalid chat ID")
+}
+
+#[tauri::command]
+fn load_chat(lib: State<Library>, id: String) -> Result<Vec<Value>> {
+    let key = chat_key(&id)?;
+    let raw: Option<String> = lib
+        .db
+        .lock()
+        .map_err(|_| "Library busy")?
+        .query_row("SELECT turns FROM chats WHERE id=?", [key], |r| r.get(0))
+        .optional()
+        .map_err(|_| "Cannot read chat")?;
+    match raw {
+        Some(text) => serde_json::from_str(&text).map_err(|_| "Invalid saved chat"),
+        None => Ok(Vec::new()),
+    }
+}
+
+#[tauri::command]
+fn save_chat(lib: State<Library>, id: String, turns: Vec<Value>) -> Result<()> {
+    let key = chat_key(&id)?;
+    let db = lib.db.lock().map_err(|_| "Library busy")?;
+    if turns.is_empty() {
+        db.execute("DELETE FROM chats WHERE id=?", [key])
+            .map_err(|_| "Cannot clear chat")?;
+        return Ok(());
+    }
+    let encoded = serde_json::to_string(&turns).map_err(|_| "Invalid chat data")?;
+    db.execute(
+        "INSERT OR REPLACE INTO chats (id, turns) VALUES (?, ?)",
+        [key, encoded.as_str()],
+    )
+    .map_err(|_| "Cannot save chat")?;
+    Ok(())
+}
+
+#[tauri::command]
+fn clear_chat(lib: State<Library>, id: String) -> Result<()> {
+    let key = chat_key(&id)?;
+    lib.db
+        .lock()
+        .map_err(|_| "Library busy")?
+        .execute("DELETE FROM chats WHERE id=?", [key])
+        .map_err(|_| "Cannot clear chat")?;
+    Ok(())
+}
+
 #[tauri::command]
 fn progress(
     lib: State<Library>,
@@ -264,19 +318,46 @@ async fn transcribe(
     audio: Vec<u8>,
     mime: String,
 ) -> std::result::Result<String, String> {
-    let token = credential(&lib, "deepgram", None)?.ok_or("Add a Deepgram key in Settings")?;
-    let data = request(
-        reqwest::Client::new()
-            .post(
-                "https://api.deepgram.com/v1/listen?model=nova-3&language=multi&smart_format=true",
-            )
-            .header("Authorization", format!("Token {token}"))
-            .header("Content-Type", mime)
-            .body(audio),
-    )
-    .await?;
+    if audio.is_empty() {
+        return Err("No audio recorded. Try speaking a bit longer.".into());
+    }
+    let token = credential(&lib, "deepgram", None)?
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty())
+        .ok_or("Add a Deepgram key in Settings")?;
+    let content_type = match mime.split(';').next().map(str::trim).unwrap_or("") {
+        "" => "audio/mp4",
+        ct => ct,
+    };
+    let response = reqwest::Client::new()
+        .post("https://api.deepgram.com/v1/listen?model=nova-3&language=multi&smart_format=true")
+        .header("Authorization", format!("Token {token}"))
+        .header("Content-Type", content_type)
+        .body(audio)
+        .timeout(Duration::from_secs(90))
+        .send()
+        .await
+        .map_err(|_| "Could not reach Deepgram. Check your connection or retry.")?;
+    let status = response.status();
+    if !status.is_success() {
+        return Err(match status.as_u16() {
+            401 | 403 => {
+                "Deepgram rejected the API key (401/403). Check your Deepgram key in Settings."
+                    .into()
+            }
+            400 => format!(
+                "Deepgram could not read this audio ({content_type}). Try recording again."
+            ),
+            _ => format!("Deepgram returned {status}. Check your key and credit in Settings."),
+        });
+    }
+    let data: Value = response
+        .json()
+        .await
+        .map_err(|_| "Invalid Deepgram response".to_owned())?;
     data.pointer("/results/channels/0/alternatives/0/transcript")
         .and_then(Value::as_str)
+        .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(str::to_owned)
         .ok_or("No speech detected".into())
@@ -320,7 +401,8 @@ pub fn run() {
             fs::create_dir_all(&dir)?;
             let db = rusqlite::Connection::open(root.join("library.sqlite3"))?;
             db.execute_batch(
-                "CREATE TABLE IF NOT EXISTS progress(id TEXT PRIMARY KEY,state TEXT NOT NULL)",
+                "CREATE TABLE IF NOT EXISTS progress(id TEXT PRIMARY KEY,state TEXT NOT NULL);
+                 CREATE TABLE IF NOT EXISTS chats(id TEXT PRIMARY KEY,turns TEXT NOT NULL);",
             )?;
             app.manage(Library {
                 dir,
@@ -335,6 +417,9 @@ pub fn run() {
             list,
             save,
             progress,
+            load_chat,
+            save_chat,
+            clear_chat,
             key,
             transcribe,
             draft,

@@ -8,6 +8,10 @@ const MANIFEST_PERMISSIONS = [
     '<uses-permission android:name="android.permission.RECORD_AUDIO" />',
   ],
   [
+    "android.permission.MODIFY_AUDIO_SETTINGS",
+    '<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />',
+  ],
+  [
     "android.permission.POST_NOTIFICATIONS",
     '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />',
   ],
@@ -62,14 +66,19 @@ export function patchManifest(xml) {
     if (marker === -1) {
       throw new Error("Could not find <application in AndroidManifest.xml");
     }
-    out = out.slice(0, marker) + additions.join("\n") + "\n\n" + out.slice(marker);
+    out =
+      out.slice(0, marker) + additions.join("\n") + "\n\n" + out.slice(marker);
   }
   if (!out.includes('android:name=".TimerService"')) {
     const closeIdx = out.lastIndexOf("</application>");
     if (closeIdx === -1) {
       throw new Error("Could not find </application> in AndroidManifest.xml");
     }
-    out = out.slice(0, closeIdx) + TIMER_COMPONENTS_XML + "\n    " + out.slice(closeIdx);
+    out =
+      out.slice(0, closeIdx) +
+      TIMER_COMPONENTS_XML +
+      "\n    " +
+      out.slice(closeIdx);
   }
   return out;
 }
@@ -87,19 +96,39 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
 import org.json.JSONArray
 import org.json.JSONObject
 
 class TimerService : Service() {
+  private var alarmPlayer: MediaPlayer? = null
+  private var ringingId: String? = null
+  private var ringingLabel: String = "timer"
+  private val handler = Handler(Looper.getMainLooper())
+  private val autoStopAlarm = Runnable {
+    stopAlarmRinging()
+    updateForegroundState()
+  }
+
   override fun onBind(intent: Intent?): IBinder? = null
 
   override fun onCreate() {
     super.onCreate()
     createChannels(this)
+  }
+
+  override fun onDestroy() {
+    stopAlarmRinging()
+    super.onDestroy()
   }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -113,6 +142,7 @@ class TimerService : Service() {
           if (endAtMs > System.currentTimeMillis()) {
             putActiveTimer(this, id, label, endAtMs)
             scheduleAlarm(this, id, label, endAtMs)
+            if (ringingId == id) stopAlarmRinging()
             cancelAlertNotification(this, id)
           }
         }
@@ -121,6 +151,7 @@ class TimerService : Service() {
         if (id.isNotBlank()) {
           removeActiveTimer(this, id)
           cancelAlarm(this, id)
+          if (ringingId == id) stopAlarmRinging()
           cancelAlertNotification(this, id)
           if (intent?.getBooleanExtra(EXTRA_FROM_NOTIFICATION, false) == true) {
             enqueueEvent(this, "cancel", id, System.currentTimeMillis())
@@ -137,6 +168,7 @@ class TimerService : Service() {
         }
       }
       ACTION_DISMISS_ALERT -> {
+        stopAlarmRinging()
         if (id.isNotBlank()) {
           cancelAlertNotification(this, id)
           if (intent?.getBooleanExtra(EXTRA_FROM_NOTIFICATION, false) == true) {
@@ -147,20 +179,46 @@ class TimerService : Service() {
       }
       ACTION_ALARM_FIRED -> {
         if (id.isNotBlank()) {
+          val label = intent?.getStringExtra(EXTRA_LABEL)?.ifBlank { "timer" } ?: "timer"
           removeActiveTimer(this, id)
+          ringingId = id
+          ringingLabel = label
+          startAlarmRinging()
         }
+      }
+      ACTION_TEST_SOUND -> {
+        ringingId = "__test__"
+        ringingLabel = "test alarm sound"
+        startAlarmRinging(durationMs = 2600L)
       }
     }
 
+    return updateForegroundState()
+  }
+
+  private fun updateForegroundState(): Int {
     val active = loadActiveTimers(this)
+    val currentRingingId = ringingId
+    if (currentRingingId != null && currentRingingId != "__test__") {
+      val notification = buildRingingNotification(currentRingingId, ringingLabel)
+      startAsForeground(notification)
+      return START_STICKY
+    }
     if (active.isEmpty()) {
+      if (currentRingingId == "__test__") {
+        return START_NOT_STICKY
+      }
       stopForeground(STOP_FOREGROUND_REMOVE)
       stopSelf()
       return START_NOT_STICKY
     }
-
     val next = active.minByOrNull { it.endAtMs }!!
     val notification = buildOngoingNotification(next, active.size)
+    startAsForeground(notification)
+    return START_STICKY
+  }
+
+  private fun startAsForeground(notification: Notification) {
     try {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
         startForeground(ONGOING_NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
@@ -171,7 +229,118 @@ class TimerService : Service() {
       val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
       nm?.notify(ONGOING_NOTIFICATION_ID, notification)
     }
-    return START_STICKY
+  }
+
+  private fun startAlarmRinging(durationMs: Long = 120_000L) {
+    stopAlarmRinging(clearRinging = false)
+    val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+      ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+      ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+    if (uri != null) {
+      try {
+        val attrs = AudioAttributes.Builder()
+          .setUsage(AudioAttributes.USAGE_ALARM)
+          .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+          .build()
+        val player = MediaPlayer().apply {
+          setAudioAttributes(attrs)
+          setDataSource(this@TimerService, uri)
+          isLooping = true
+          setVolume(1.0f, 1.0f)
+          prepare()
+          start()
+        }
+        alarmPlayer = player
+      } catch (_: Exception) {
+        alarmPlayer = null
+      }
+    }
+    startVibration()
+    handler.removeCallbacks(autoStopAlarm)
+    handler.postDelayed(autoStopAlarm, durationMs)
+  }
+
+  private fun stopAlarmRinging(clearRinging: Boolean = true) {
+    handler.removeCallbacks(autoStopAlarm)
+    try {
+      alarmPlayer?.let { p ->
+        if (p.isPlaying) p.stop()
+        p.release()
+      }
+    } catch (_: Exception) {
+    } finally {
+      alarmPlayer = null
+    }
+    stopVibration()
+    if (clearRinging) {
+      ringingId = null
+    }
+  }
+
+  private fun getVibrator(): Vibrator? {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      val vm = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+      vm?.defaultVibrator
+    } else {
+      @Suppress("DEPRECATION")
+      getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+    }
+  }
+
+  private fun startVibration() {
+    try {
+      val v = getVibrator() ?: return
+      val pattern = longArrayOf(0, 450, 200, 450, 200, 700, 450)
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        v.vibrate(VibrationEffect.createWaveform(pattern, 0))
+      } else {
+        @Suppress("DEPRECATION")
+        v.vibrate(pattern, 0)
+      }
+    } catch (_: Exception) {
+    }
+  }
+
+  private fun stopVibration() {
+    try {
+      getVibrator()?.cancel()
+    } catch (_: Exception) {
+    }
+  }
+
+  private fun buildRingingNotification(id: String, label: String): Notification {
+    val openIntent = Intent(this, MainActivity::class.java).apply {
+      flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+    }
+    val openPending = PendingIntent.getActivity(
+      this,
+      alertNotificationId(id),
+      openIntent,
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+    val dismissIntent = Intent(this, TimerService::class.java).apply {
+      action = ACTION_DISMISS_ALERT
+      putExtra(EXTRA_ID, id)
+      putExtra(EXTRA_FROM_NOTIFICATION, true)
+    }
+    val dismissPending = PendingIntent.getService(
+      this,
+      alertNotificationId(id) + 1,
+      dismissIntent,
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+    val smallIcon = applicationInfo.icon.takeIf { it != 0 } ?: android.R.drawable.ic_lock_idle_alarm
+    return NotificationCompat.Builder(this, CHANNEL_ALERT)
+      .setSmallIcon(smallIcon)
+      .setContentTitle("beaver · time's up!")
+      .setContentText(label)
+      .setContentIntent(openPending)
+      .setOngoing(true)
+      .setPriority(NotificationCompat.PRIORITY_MAX)
+      .setCategory(NotificationCompat.CATEGORY_ALARM)
+      .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+      .addAction(0, "Stop alarm", dismissPending)
+      .build()
   }
 
   private fun buildOngoingNotification(next: ActiveTimer, count: Int): Notification {
@@ -208,7 +377,7 @@ class TimerService : Service() {
     )
     val smallIcon = applicationInfo.icon.takeIf { it != 0 } ?: android.R.drawable.ic_lock_idle_alarm
     val extraCount = if (count > 1) " (+\${count - 1} more)" else ""
-    val builder = NotificationCompat.Builder(this, CHANNEL_ONGOING)
+    return NotificationCompat.Builder(this, CHANNEL_ONGOING)
       .setSmallIcon(smallIcon)
       .setContentTitle("beaver · \${next.label}\$extraCount")
       .setContentText("Timer running")
@@ -224,14 +393,14 @@ class TimerService : Service() {
       .setChronometerCountDown(true)
       .addAction(0, "Pause", pausePending)
       .addAction(0, "Cancel", cancelPending)
-    return builder.build()
+      .build()
   }
 
   data class ActiveTimer(val id: String, val label: String, val endAtMs: Long)
 
   companion object {
     const val CHANNEL_ONGOING = "beaver_timer_running"
-    const val CHANNEL_ALERT = "beaver_timer_alerts"
+    const val CHANNEL_ALERT = "beaver_timer_alerts_v2"
     const val ONGOING_NOTIFICATION_ID = 5201
     const val PREFS_NAME = "beaver_timers_native"
     const val PREFS_ACTIVE = "active_timers"
@@ -242,6 +411,7 @@ class TimerService : Service() {
     const val ACTION_PAUSE = "${pkg}.action.TIMER_PAUSE"
     const val ACTION_DISMISS_ALERT = "${pkg}.action.TIMER_DISMISS"
     const val ACTION_ALARM_FIRED = "${pkg}.action.TIMER_FIRED"
+    const val ACTION_TEST_SOUND = "${pkg}.action.TIMER_TEST"
 
     const val EXTRA_ID = "timer_id"
     const val EXTRA_LABEL = "timer_label"
@@ -266,22 +436,15 @@ class TimerService : Service() {
         setSound(null, null)
         enableVibration(false)
       }
-      val alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-        ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-      val attrs = AudioAttributes.Builder()
-        .setUsage(AudioAttributes.USAGE_ALARM)
-        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-        .build()
       val alert = NotificationChannel(
         CHANNEL_ALERT,
-        "Timer finished",
+        "Timer alarm",
         NotificationManager.IMPORTANCE_HIGH
       ).apply {
-        description = "Alerts you when a Beaver timer reaches zero"
+        description = "Loud alarm when a Beaver timer reaches zero"
         lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-        enableVibration(true)
-        vibrationPattern = longArrayOf(0, 260, 140, 260, 140, 400)
-        setSound(alarmUri, attrs)
+        setSound(null, null)
+        enableVibration(false)
       }
       manager.createNotificationChannel(ongoing)
       manager.createNotificationChannel(alert)
@@ -427,6 +590,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 
 class TimerAlarmReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent?) {
@@ -437,59 +601,43 @@ class TimerAlarmReceiver : BroadcastReceiver() {
     val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
     val lock = pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "\${context.packageName}:timer_alert")
     try {
-      lock?.acquire(10_000L)
+      lock?.acquire(15_000L)
       TimerService.createChannels(context)
       TimerService.removeActiveTimer(context, id)
       TimerService.enqueueEvent(context, "done", id, System.currentTimeMillis())
       TimerService.onTimerEventsChanged?.invoke()
 
-      val openIntent = Intent(context, MainActivity::class.java).apply {
-        flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-      }
-      val openPending = PendingIntent.getActivity(
-        context,
-        TimerService.alertNotificationId(id),
-        openIntent,
-        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-      )
-      val dismissIntent = Intent(context, TimerService::class.java).apply {
-        action = TimerService.ACTION_DISMISS_ALERT
-        putExtra(TimerService.EXTRA_ID, id)
-        putExtra(TimerService.EXTRA_FROM_NOTIFICATION, true)
-      }
-      val dismissPending = PendingIntent.getService(
-        context,
-        TimerService.alertNotificationId(id) + 1,
-        dismissIntent,
-        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-      )
-
-      val smallIcon = context.applicationInfo.icon.takeIf { it != 0 } ?: android.R.drawable.ic_lock_idle_alarm
-      val notification = NotificationCompat.Builder(context, TimerService.CHANNEL_ALERT)
-        .setSmallIcon(smallIcon)
-        .setContentTitle("beaver · time's up")
-        .setContentText(label)
-        .setContentIntent(openPending)
-        .setAutoCancel(true)
-        .setPriority(NotificationCompat.PRIORITY_HIGH)
-        .setCategory(NotificationCompat.CATEGORY_ALARM)
-        .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-        .addAction(0, "Dismiss", dismissPending)
-        .build()
-
-      val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-      manager?.notify(TimerService.alertNotificationId(id), notification)
-
-      val updateIntent = Intent(context, TimerService::class.java).apply {
+      val ringIntent = Intent(context, TimerService::class.java).apply {
         action = TimerService.ACTION_ALARM_FIRED
         putExtra(TimerService.EXTRA_ID, id)
+        putExtra(TimerService.EXTRA_LABEL, label)
       }
       try {
-        context.startService(updateIntent)
+        ContextCompat.startForegroundService(context, ringIntent)
       } catch (_: RuntimeException) {
-        if (TimerService.loadActiveTimers(context).isEmpty()) {
-          manager?.cancel(TimerService.ONGOING_NOTIFICATION_ID)
+        // Fallback high-priority notification if foreground start is blocked.
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+          flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
+        val openPending = PendingIntent.getActivity(
+          context,
+          TimerService.alertNotificationId(id),
+          openIntent,
+          PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val smallIcon = context.applicationInfo.icon.takeIf { it != 0 } ?: android.R.drawable.ic_lock_idle_alarm
+        val notification = NotificationCompat.Builder(context, TimerService.CHANNEL_ALERT)
+          .setSmallIcon(smallIcon)
+          .setContentTitle("beaver · time's up!")
+          .setContentText(label)
+          .setContentIntent(openPending)
+          .setAutoCancel(true)
+          .setPriority(NotificationCompat.PRIORITY_MAX)
+          .setCategory(NotificationCompat.CATEGORY_ALARM)
+          .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+          .build()
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        manager?.notify(TimerService.alertNotificationId(id), notification)
       }
     } finally {
       try {
@@ -515,18 +663,140 @@ import android.app.AlarmManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.MediaRecorder
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.util.Base64
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import org.json.JSONObject
+import java.io.File
 
 class BeaverAndroidBridge(private val activity: MainActivity) {
+  private val recLock = Any()
+  private var recorder: MediaRecorder? = null
+  private var recordFile: File? = null
+
+  @JavascriptInterface
+  fun startVoiceRecording(): String {
+    if (ContextCompat.checkSelfPermission(activity, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+      activity.runOnUiThread {
+        ActivityCompat.requestPermissions(activity, arrayOf(Manifest.permission.RECORD_AUDIO), 1003)
+      }
+      return JSONObject().apply {
+        put("ok", false)
+        put("error", "Allow microphone access for Beaver, then tap Record again.")
+      }.toString()
+    }
+    synchronized(recLock) {
+      cleanupRecorderLocked()
+      val outFile = File(activity.cacheDir, "beaver-voice-\${System.currentTimeMillis()}.m4a")
+      try {
+        val mr = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+          MediaRecorder(activity)
+        } else {
+          @Suppress("DEPRECATION")
+          MediaRecorder()
+        }
+        mr.setAudioSource(MediaRecorder.AudioSource.MIC)
+        mr.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+        mr.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+        mr.setAudioSamplingRate(16000)
+        mr.setAudioEncodingBitRate(32000)
+        mr.setAudioChannels(1)
+        mr.setOutputFile(outFile.absolutePath)
+        mr.prepare()
+        mr.start()
+        recorder = mr
+        recordFile = outFile
+        return JSONObject().apply { put("ok", true) }.toString()
+      } catch (e: Exception) {
+        try { outFile.delete() } catch (_: Exception) {}
+        cleanupRecorderLocked()
+        return JSONObject().apply {
+          put("ok", false)
+          put("error", "Could not start microphone: \${e.message ?: "check permissions"}")
+        }.toString()
+      }
+    }
+  }
+
+  @JavascriptInterface
+  fun stopVoiceRecording(): String {
+    synchronized(recLock) {
+      val mr = recorder
+      val file = recordFile
+      recorder = null
+      recordFile = null
+      if (mr == null || file == null) {
+        return JSONObject().apply {
+          put("ok", false)
+          put("error", "No active recording.")
+        }.toString()
+      }
+      try {
+        mr.stop()
+      } catch (_: Exception) {
+      } finally {
+        try { mr.reset() } catch (_: Exception) {}
+        try { mr.release() } catch (_: Exception) {}
+      }
+      return try {
+        val bytes = if (file.exists()) file.readBytes() else ByteArray(0)
+        file.delete()
+        if (bytes.isEmpty()) {
+          JSONObject().apply {
+            put("ok", false)
+            put("error", "No audio captured. Try speaking for at least a second.")
+          }.toString()
+        } else {
+          JSONObject().apply {
+            put("ok", true)
+            put("mime", "audio/mp4")
+            put("base64", Base64.encodeToString(bytes, Base64.NO_WRAP))
+          }.toString()
+        }
+      } catch (e: Exception) {
+        try { file.delete() } catch (_: Exception) {}
+        JSONObject().apply {
+          put("ok", false)
+          put("error", "Could not read recorded audio.")
+        }.toString()
+      }
+    }
+  }
+
+  @JavascriptInterface
+  fun cancelVoiceRecording() {
+    synchronized(recLock) {
+      cleanupRecorderLocked()
+    }
+  }
+
+  fun release() {
+    synchronized(recLock) {
+      cleanupRecorderLocked()
+    }
+  }
+
+  private fun cleanupRecorderLocked() {
+    recorder?.let { mr ->
+      try { mr.stop() } catch (_: Exception) {}
+      try { mr.reset() } catch (_: Exception) {}
+      try { mr.release() } catch (_: Exception) {}
+    }
+    recorder = null
+    recordFile?.let { f ->
+      try { f.delete() } catch (_: Exception) {}
+    }
+    recordFile = null
+  }
+
   @JavascriptInterface
   fun scheduleTimer(id: String, label: String, endAtMs: Double) {
     val end = endAtMs.toLong()
@@ -567,7 +837,28 @@ class BeaverAndroidBridge(private val activity: MainActivity) {
   @JavascriptInterface
   fun dismissAlert(id: String) {
     activity.runOnUiThread {
-      TimerService.cancelAlertNotification(activity, id)
+      val intent = Intent(activity, TimerService::class.java).apply {
+        action = TimerService.ACTION_DISMISS_ALERT
+        putExtra(TimerService.EXTRA_ID, id)
+      }
+      try {
+        activity.startService(intent)
+      } catch (_: RuntimeException) {
+        TimerService.cancelAlertNotification(activity, id)
+      }
+    }
+  }
+
+  @JavascriptInterface
+  fun testTimerSound() {
+    activity.runOnUiThread {
+      val intent = Intent(activity, TimerService::class.java).apply {
+        action = TimerService.ACTION_TEST_SOUND
+      }
+      try {
+        activity.startService(intent)
+      } catch (_: RuntimeException) {
+      }
     }
   }
 
@@ -632,6 +923,7 @@ class BeaverAndroidBridge(private val activity: MainActivity) {
 
 class MainActivity : TauriActivity() {
   private var activeWebView: WebView? = null
+  private var bridge: BeaverAndroidBridge? = null
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -653,7 +945,9 @@ class MainActivity : TauriActivity() {
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
     activeWebView = webView
-    webView.addJavascriptInterface(BeaverAndroidBridge(this), "BeaverAndroid")
+    val b = BeaverAndroidBridge(this)
+    bridge = b
+    webView.addJavascriptInterface(b, "BeaverAndroid")
     TimerService.onTimerEventsChanged = {
       dispatchTimerEvents()
     }
@@ -665,6 +959,8 @@ class MainActivity : TauriActivity() {
   }
 
   override fun onDestroy() {
+    bridge?.release()
+    bridge = null
     TimerService.onTimerEventsChanged = null
     activeWebView = null
     super.onDestroy()
@@ -698,11 +994,20 @@ function findFile(dir, targetName) {
 
 function main() {
   const androidDir = resolve(process.argv[2] || "src-tauri/gen/android");
-  const manifestPath = join(androidDir, "app", "src", "main", "AndroidManifest.xml");
+  const manifestPath = join(
+    androidDir,
+    "app",
+    "src",
+    "main",
+    "AndroidManifest.xml",
+  );
   if (!existsSync(manifestPath)) {
     throw new Error(`AndroidManifest.xml not found at ${manifestPath}`);
   }
-  writeFileSync(manifestPath, patchManifest(readFileSync(manifestPath, "utf8")));
+  writeFileSync(
+    manifestPath,
+    patchManifest(readFileSync(manifestPath, "utf8")),
+  );
 
   const javaDir = join(androidDir, "app", "src", "main", "java");
   const activityPath = findFile(javaDir, "MainActivity.kt");
@@ -720,7 +1025,9 @@ function main() {
   writeFileSync(servicePath, generateTimerService(pkg));
   writeFileSync(receiverPath, generateTimerAlarmReceiver(pkg));
   writeFileSync(activityPath, patchMainActivity(originalKt));
-  console.log(`patched ${manifestPath}, ${activityPath}, ${servicePath}, and ${receiverPath}`);
+  console.log(
+    `patched ${manifestPath}, ${activityPath}, ${servicePath}, and ${receiverPath}`,
+  );
 }
 
 if (

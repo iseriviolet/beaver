@@ -1,14 +1,23 @@
 import { DrivePanel, type DriveProps } from "./DrivePanel";
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Bell, Check, KeyRound, LockKeyhole, RefreshCw } from "lucide-react";
+import {
+  Bell,
+  Check,
+  KeyRound,
+  LockKeyhole,
+  RefreshCw,
+  Volume2,
+} from "lucide-react";
 import { Sheet } from "./Sheet";
 import { THEMES } from "./themes";
 import type { ThemeMode } from "./contract";
 import {
   openAndroidExactAlarmSettings,
   requestAndroidNotificationPermission,
+  testAndroidTimerSound,
 } from "./androidBridge";
+import { playAlarmBurst, primeTimerAudio } from "./timers";
 import { useTimers } from "./TimerWidgets";
 
 const providers = {
@@ -369,14 +378,29 @@ function TimerPermissionsSection() {
               </button>
             )}
           </div>
-          <button
-            type="button"
-            className="text-link"
-            onClick={refreshPermissions}
-          >
-            <RefreshCw />
-            Refresh permission status
-          </button>
+          <div className="row between wrap">
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                if (!testAndroidTimerSound()) {
+                  primeTimerAudio();
+                  playAlarmBurst();
+                }
+              }}
+            >
+              <Volume2 />
+              Test alarm sound
+            </button>
+            <button
+              type="button"
+              className="text-link"
+              onClick={refreshPermissions}
+            >
+              <RefreshCw />
+              Refresh status
+            </button>
+          </div>
         </div>
       </>
     );
@@ -390,22 +414,35 @@ function TimerPermissionsSection() {
       </h3>
       <p className="fine">
         Active timers continue running in the background when Beaver is
-        minimized, play a chime, and highlight the taskbar when finished.
+        minimized, ring loudly until dismissed, and highlight the taskbar.
       </p>
-      {webPerm === "default" && (
+      <div className="row wrap">
         <button
           type="button"
-          className="text-link"
+          className="secondary"
           onClick={() => {
-            void Notification.requestPermission()
-              .then((res) => setWebPerm(res))
-              .catch(() => {});
+            primeTimerAudio();
+            playAlarmBurst();
           }}
         >
-          <Bell />
-          Enable desktop notifications
+          <Volume2 />
+          Test alarm sound
         </button>
-      )}
+        {webPerm === "default" && (
+          <button
+            type="button"
+            className="text-link"
+            onClick={() => {
+              void Notification.requestPermission()
+                .then((res) => setWebPerm(res))
+                .catch(() => {});
+            }}
+          >
+            <Bell />
+            Enable desktop notifications
+          </button>
+        )}
+      </div>
     </>
   );
 }

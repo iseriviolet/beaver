@@ -19,7 +19,8 @@ try {
   await page.route(/^https?:/, (route) => route.abort());
   await page.addInitScript(() => {
     const docs = [],
-      keys = new Set();
+      keys = new Set(),
+      chats = new Map();
     let paired = false;
     const inventory = { count: 0, versions: [], bytes: 0 };
     const other = {
@@ -66,6 +67,15 @@ try {
           return;
         }
         if (cmd === "progress") return;
+        if (cmd === "load_chat") return chats.get(args.id) ?? [];
+        if (cmd === "save_chat") {
+          chats.set(args.id, args.turns);
+          return;
+        }
+        if (cmd === "clear_chat") {
+          chats.delete(args.id);
+          return;
+        }
         if (
           cmd === "schedule_timer" ||
           cmd === "cancel_timer" ||
@@ -217,11 +227,17 @@ try {
   await click("Send");
   await page.getByRole("heading", { name: "Soup" }).waitFor();
   await snapshot("assistant");
-  await click("Undo draft");
   await click("Home");
   await click("Keep working");
+  await click("Undo draft");
   await click("Home");
-  await click("Leave");
+  await page.locator(".recent").getByText("pasta night", { exact: true }).click();
+  await click("Ask Beaver");
+  await page.getByText("Use tomatoes").waitFor();
+  await click("Clear chat");
+  await click("Confirm wipe");
+  await page.getByText("Talk to Beaver").waitFor();
+  await click("Home");
   await snapshot("recent");
   await click("Local library");
   await page.getByText("Set up a new bridge").click();

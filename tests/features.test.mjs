@@ -137,6 +137,7 @@ test("patch-android injects timer permissions, service, receiver, and bridge ide
   const twice = patchManifest(once);
   assert.equal(once, twice);
   assert.match(once, /POST_NOTIFICATIONS/);
+  assert.match(once, /MODIFY_AUDIO_SETTINGS/);
   assert.match(once, /FOREGROUND_SERVICE_SPECIAL_USE/);
   assert.match(once, /SCHEDULE_EXACT_ALARM/);
   assert.match(once, /TimerService/);
@@ -144,9 +145,15 @@ test("patch-android injects timer permissions, service, receiver, and bridge ide
 
   const svc = generateTimerService("io.github.iseriviolet.beaver");
   assert.match(svc, /setChronometerCountDown\(true\)/);
+  assert.match(svc, /USAGE_ALARM/);
+  assert.match(svc, /MediaPlayer/);
+  assert.match(svc, /ACTION_TEST_SOUND/);
   const recv = generateTimerAlarmReceiver("io.github.iseriviolet.beaver");
-  assert.match(recv, /CHANNEL_ALERT/);
+  assert.match(recv, /ACTION_ALARM_FIRED/);
   const act = patchMainActivity("package io.github.iseriviolet.beaver\nclass MainActivity : TauriActivity()\n");
   assert.match(act, /BeaverAndroid/);
+  assert.match(act, /startVoiceRecording/);
+  assert.match(act, /stopVoiceRecording/);
+  assert.match(act, /testTimerSound/);
   assert.match(act, /openExactAlarmSettings/);
 });

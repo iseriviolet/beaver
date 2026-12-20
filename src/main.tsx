@@ -13,6 +13,7 @@ import {
   PenLine,
   RotateCcw,
   Square,
+  Trash2,
   X,
 } from "lucide-react";
 import { Mark } from "./woodcut";
@@ -31,6 +32,12 @@ import { Sheet, IconButton } from "./Sheet";
 import { Settings, defaultModel } from "./Settings";
 import { DocumentPaper } from "./DocumentPaper";
 import { ActiveTimerDock, TimerProvider } from "./TimerWidgets";
+import {
+  cancelAndroidVoiceRecording,
+  hasAndroidVoiceRecorder,
+  startAndroidVoiceRecording,
+  stopAndroidVoiceRecording,
+} from "./androidBridge";
 import type { ThemeMode } from "./contract";
 import { formatNotes, splitReply, title } from "./model";
 import "@fontsource-variable/dm-sans/standard.css";
@@ -49,6 +56,74 @@ type Turn = {
 };
 type Modal = "search" | "preferences" | "keys" | "backups" | null;
 type MobilePane = "primary" | "preview";
+
+const UNSAVED_DRAFT_KEY = "beaver_unsaved_draft_v1";
+
+function chatKey(docId: string): string {
+  return docId || "draft";
+}
+
+function isTurnList(v: unknown): v is Turn[] {
+  return (
+    Array.isArray(v) &&
+    v.every(
+      (t) =>
+        t &&
+        typeof t === "object" &&
+        ((t as Turn).role === "user" || (t as Turn).role === "assistant") &&
+        typeof (t as Turn).content === "string",
+    )
+  );
+}
+
+async function loadSavedChat(id: string): Promise<Turn[]> {
+  try {
+    const rows = await invoke<unknown>("load_chat", { id });
+    if (isTurnList(rows)) return rows;
+  } catch {
+    // Fallback to localStorage if running outside Tauri.
+  }
+  try {
+    const raw = localStorage.getItem("beaver_chat_" + id);
+    if (raw) {
+      const parsed: unknown = JSON.parse(raw);
+      if (isTurnList(parsed)) return parsed;
+    }
+  } catch {
+    // Ignore malformed local storage.
+  }
+  return [];
+}
+
+async function persistChat(id: string, turns: Turn[]): Promise<void> {
+  try {
+    if (turns.length) {
+      localStorage.setItem("beaver_chat_" + id, JSON.stringify(turns));
+    } else {
+      localStorage.removeItem("beaver_chat_" + id);
+    }
+  } catch {
+    // Ignore full localStorage.
+  }
+  try {
+    await invoke("save_chat", { id, turns });
+  } catch {
+    // Ignore if unavailable outside Tauri.
+  }
+}
+
+async function wipeSavedChat(id: string): Promise<void> {
+  try {
+    localStorage.removeItem("beaver_chat_" + id);
+  } catch {
+    // Ignore storage errors.
+  }
+  try {
+    await invoke("clear_chat", { id });
+  } catch {
+    // Ignore if unavailable outside Tauri.
+  }
+}
 
 function rememberOrder(docs: Doc[]) {
   try {
@@ -86,6 +161,7 @@ function App() {
   const [mode, view] = useState<Mode>("read");
   const [pane, setPane] = useState<MobilePane>("primary");
   const [draftUpdated, setDraftUpdated] = useState(false);
+  const [confirmClearChat, setConfirmClearChat] = useState(false);
   const [modal, show] = useState<Modal>(null);
   const [pending, ask] = useState<(() => void) | null>(null);
   const file = useRef<HTMLInputElement>(null);
@@ -99,6 +175,8 @@ function App() {
     [busy, wait] = useState(""),
     [recording, record] = useState(false);
   const recorder = useRef<MediaRecorder | null>(null);
+  const nativeRecTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const activeChatRef = useRef<string>("draft");
   const locked = !!busy || recording;
 
   const dirty = md !== doc.md;
@@ -118,10 +196,24 @@ function App() {
     invoke<Doc[]>("list")
       .then((items) => setDocs(ordered(items)))
       .catch((e) => warn(String(e)));
+    return () => {
+      if (nativeRecTimer.current) clearTimeout(nativeRecTimer.current);
+      cancelAndroidVoiceRecording();
+    };
   }, []);
   useEffect(() => {
     if (feed.current) feed.current.scrollTop = feed.current.scrollHeight;
   }, [turns, mode, pane]);
+  // Persist unsaved draft text for new-document conversations across app restarts.
+  useEffect(() => {
+    if (page !== "document" || doc.id) return;
+    try {
+      if (md.trim()) localStorage.setItem(UNSAVED_DRAFT_KEY, md);
+      else localStorage.removeItem(UNSAVED_DRAFT_KEY);
+    } catch {
+      // Ignore full storage.
+    }
+  }, [page, doc.id, md]);
   useEffect(() => {
     function handle(e: KeyboardEvent) {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
@@ -141,6 +233,15 @@ function App() {
     view(next);
     setPane("primary");
     setDraftUpdated(false);
+    setConfirmClearChat(false);
+  }
+  function loadChatFor(id: string) {
+    activeChatRef.current = id;
+    chat([]);
+    setConfirmClearChat(false);
+    void loadSavedChat(id).then((saved) => {
+      if (activeChatRef.current === id) chat(saved);
+    });
   }
   function navigate(action: () => void) {
     if (locked) return;
@@ -150,8 +251,7 @@ function App() {
       window.scrollTo(0, 0);
       action();
     };
-    if (page === "document" && (dirty || input || turns.length))
-      ask(() => next);
+    if (page === "document" && (dirty || input.trim())) ask(() => next);
     else next();
   }
   const open: OpenDocument = (item, tab, content = item.md, notes = false) => {
@@ -165,12 +265,21 @@ function App() {
         setDocs(rememberOrder([item, ...docs.filter((d) => d.id !== item.id)]));
       pasting(notes);
       select(item);
-      edit(content);
+      let initialContent = content;
+      if (!item.id && tab === "talk" && !content && !notes) {
+        try {
+          const restored = localStorage.getItem(UNSAVED_DRAFT_KEY);
+          if (restored) initialContent = restored;
+        } catch {
+          // Ignore storage errors.
+        }
+      }
+      edit(initialContent);
       switchMode(tab);
       go("document");
-      chat([]);
       type("");
       remember(null);
+      loadChatFor(chatKey(item.id));
     });
   };
   function leave(next: "home" | "library") {
@@ -183,6 +292,7 @@ function App() {
       pasting(false);
       setPane("primary");
       setDraftUpdated(false);
+      setConfirmClearChat(false);
       go(next);
     });
   }
@@ -210,11 +320,26 @@ function App() {
   }
   function save(copy = false) {
     void run("Saving…", async () => {
+      const wasUnsaved = !doc.id;
       const id = copy || !doc.id ? crypto.randomUUID() : doc.id;
       await invoke("save", { id, md, previous: id === doc.id ? doc.md : null });
       const saved = { id, md, progress: id === doc.id ? doc.progress : {} };
       setDocs(rememberOrder([saved, ...docs.filter((d) => d.id !== id)]));
       select(saved);
+      activeChatRef.current = id;
+      if (wasUnsaved) {
+        if (turns.length) {
+          await persistChat(id, turns);
+        }
+        await wipeSavedChat("draft");
+        try {
+          localStorage.removeItem(UNSAVED_DRAFT_KEY);
+        } catch {
+          // Ignore storage errors.
+        }
+      } else if (copy && turns.length) {
+        await persistChat(id, turns);
+      }
       switchMode("read");
       remember(null);
     });
@@ -227,27 +352,38 @@ function App() {
       setDocs(docs.map((d) => (d.id === doc.id ? updated : d)));
     });
   }
+  function clearConversation() {
+    const id = chatKey(doc.id);
+    chat([]);
+    setConfirmClearChat(false);
+    setDraftUpdated(false);
+    void wipeSavedChat(id);
+  }
   function send() {
     const wasPaste = paste;
+    const id = chatKey(doc.id);
+    const outgoing = input;
     void run("Drafting…", async () => {
       const result = splitReply(
         await invoke<string>("draft", {
           model,
           md,
           history: turns.slice(-12).map(({ role, content }) => ({ role, content })),
-          instruction: wasPaste ? formatNotes(input) : input,
+          instruction: wasPaste ? formatNotes(outgoing) : outgoing,
         }),
       );
       pasting(false);
-      chat([
+      const nextTurns: Turn[] = [
         ...turns,
-        { role: "user", content: input },
+        { role: "user", content: outgoing },
         {
           role: "assistant",
           content: result.reply,
           updatedDraft: !!result.document,
         },
-      ]);
+      ];
+      chat(nextTurns);
+      void persistChat(id, nextTurns);
       type("");
       if (result.document) {
         remember(md);
@@ -261,7 +397,40 @@ function App() {
       }
     });
   }
+  function stopNativeMicAndTranscribe() {
+    if (nativeRecTimer.current) {
+      clearTimeout(nativeRecTimer.current);
+      nativeRecTimer.current = null;
+    }
+    record(false);
+    void run("Transcribing…", async () => {
+      const res = stopAndroidVoiceRecording();
+      if (!res.ok) throw Error(res.error);
+      const text = await invoke<string>("transcribe", {
+        audio: res.audio,
+        mime: res.mime,
+      });
+      type((old) => (old + " " + text).trim());
+    });
+  }
   function mic() {
+    if (hasAndroidVoiceRecorder()) {
+      if (recording) {
+        stopNativeMicAndTranscribe();
+        return;
+      }
+      warn("");
+      const started = startAndroidVoiceRecording();
+      if (!started.ok) {
+        warn(started.error);
+        return;
+      }
+      record(true);
+      nativeRecTimer.current = setTimeout(() => {
+        stopNativeMicAndTranscribe();
+      }, 60000);
+      return;
+    }
     if (recording) {
       recorder.current?.stop();
       return;
@@ -280,13 +449,13 @@ function App() {
           stopTracks();
           record(false);
           void run("Transcribing…", async () => {
-            const audio = Array.from(
-              new Uint8Array(await new Blob(chunks).arrayBuffer()),
-            );
-            const text = await invoke<string>("transcribe", {
-              audio,
-              mime: r.mimeType.split(";")[0],
-            });
+            const blob = new Blob(chunks);
+            const audio = Array.from(new Uint8Array(await blob.arrayBuffer()));
+            const mime =
+              r.mimeType.split(";")[0].trim() ||
+              blob.type.split(";")[0].trim() ||
+              "audio/webm";
+            const text = await invoke<string>("transcribe", { audio, mime });
             type((old) => (old + " " + text).trim());
           });
         };
@@ -332,7 +501,9 @@ function App() {
           talk={talk}
         />
         <main>
-          <div className={"page" + (page === "document" ? " page-document" : "")}>
+          <div
+            className={"page" + (page === "document" ? " page-document" : "")}
+          >
             <header>
               <MobileHeader {...nav} />
               <div className="page-heading row between">
@@ -372,7 +543,7 @@ function App() {
             {error && (
               <div className="notice row between error" role="alert">
                 <span>{error}</span>
-                {error.includes("key in Settings") && (
+                {error.includes("Settings") && (
                   <button className="text-link" onClick={() => show("keys")}>
                     API keys
                   </button>
@@ -522,6 +693,45 @@ function App() {
                   )}
                   {mode === "talk" && (
                     <section className="conversation">
+                      {turns.length > 0 && (
+                        <div className="chat-bar row between wrap">
+                          <span className="fine">
+                            {turns.length}{" "}
+                            {turns.length === 1 ? "message" : "messages"} ·
+                            saved
+                          </span>
+                          {confirmClearChat ? (
+                            <div className="row">
+                              <button
+                                type="button"
+                                className="text-link error"
+                                disabled={locked}
+                                onClick={clearConversation}
+                              >
+                                Confirm wipe
+                              </button>
+                              <button
+                                type="button"
+                                className="text-link"
+                                disabled={locked}
+                                onClick={() => setConfirmClearChat(false)}
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              className="text-link"
+                              disabled={locked}
+                              onClick={() => setConfirmClearChat(true)}
+                            >
+                              <Trash2 />
+                              Clear chat
+                            </button>
+                          )}
+                        </div>
+                      )}
                       <div className="feed" ref={feed}>
                         {!turns.length && (
                           <div className="welcome">
@@ -693,7 +903,10 @@ function App() {
       )}
       {pending && (
         <Sheet title="Leave this document?" close={() => ask(null)}>
-          <p>Unsaved edits and this conversation will be cleared.</p>
+          <p>
+            Unsaved edits will be discarded. Saved chats stay attached to their
+            document.
+          </p>
           <div className="row between">
             <button
               className="secondary"
